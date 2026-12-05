@@ -1,0 +1,276 @@
+import { useRef, useState } from 'react'
+import { supabase, type Role } from '../lib/supabase'
+import { useQuery } from '../lib/useQuery'
+import { day, money } from '../lib/format'
+import { go } from '../lib/route'
+
+interface Me { id: string; name: string }
+interface Proj { id: string; job_no: string; name: string; scope_of_works?: string | null; scope_updated_at?: string | null; scope_updated_by_name?: string | null; clients?: { id?: string; name: string } | null }
+const none = Promise.resolve({ data: [], error: null })
+const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
+const canWork = (r: Role | null) => isEditor(r) || r === 'supervisor'
+const kb = (n: number | null) => (n == null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+
+function Err({ text }: { text: string | null }) {
+  return text ? <p className="small t-bad" role="alert" style={{ marginTop: 8 }}><span aria-hidden="true">✕</span> {text}</p> : null
+}
+
+/* ---------- Design upload ---------- */
+interface DocRow { id: string; name: string; path: string; size: number | null; kind: string; uploaded_by_name: string | null; created_at: string }
+export function DesignFiles({ project, role, me }: { project: Proj; role: Role | null; me: Me }) {
+  const [tick, setTick] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const docs = useQuery<DocRow[]>(() => supabase.from('project_documents').select('*').eq('project_id', project.id).order('created_at', { ascending: false }), [project.id, tick])
+
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return
+    setBusy(true); setErr(null)
+    for (const f of Array.from(files)) {
+      const safe = f.name.replace(/[^\w.\- ]+/g, '_')
+      const path = `${project.id}/${Date.now()}-${safe}`
+      const up = await supabase.storage.from('project-files').upload(path, f, { contentType: f.type || undefined })
+      if (up.error) { setErr(`${f.name}: ${up.error.message}`); continue }
+      const ins = await supabase.from('project_documents').insert({ project_id: project.id, kind: 'design', name: f.name, path, size: f.size, uploaded_by_name: me.name })
+      if (ins.error) setErr(`${f.name}: ${ins.error.message}`)
+    }
+    setBusy(false); setTick(t => t + 1)
+    if (input.current) input.current.value = ''
+  }
+  const open = async (d: DocRow) => {
+    const r = await supabase.storage.from('project-files').createSignedUrl(d.path, 300)
+    if (r.error || !r.data) return setErr(r.error?.message ?? 'Could not open file')
+    window.open(r.data.signedUrl, '_blank', 'noopener')
+  }
+  const remove = async (d: DocRow) => {
+    setErr(null)
+    const s = await supabase.storage.from('project-files').remove([d.path])
+    if (s.error) return setErr(s.error.message)
+    const r = await supabase.from('project_documents').delete().eq('id', d.id)
+    if (r.error) return setErr(r.error.message)
+    setTick(t => t + 1)
+  }
+
+  return (
+    <div className="card">
+      <div className="head" style={{ marginBottom: 4 }}>
+        <h2>Design</h2>
+        {canWork(role) && <>
+          <input ref={input} type="file" multiple hidden accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.ifc,.zip,.xlsx,.docx" onChange={e => upload(e.target.files)} aria-label="Upload design files" />
+          <button className="btn primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : '+ Upload design'}</button>
+        </>}
+      </div>
+      <p className="muted small">Scaffold designs, drawings and engineering certificates. PDF, DWG, DXF, images, up to 50 MB each.</p>
+      <Err text={err ?? docs.error} />
+      <div className="list small" style={{ marginTop: 8 }}>
+        {(docs.data ?? []).map(d => (
+          <div key={d.id} style={{ alignItems: 'center' }}>
+            <span aria-hidden="true">▤</span>
+            <button className="linkbtn" onClick={() => open(d)} title="Open file"><b>{d.name}</b></button>
+            <span className="muted">{kb(d.size)} · {d.uploaded_by_name ?? 'Unknown'} · {day(d.created_at)}</span>
+            {canWork(role) && <button className="btn" style={{ marginLeft: 'auto', minHeight: 40 }} onClick={() => remove(d)} aria-label={`Remove ${d.name}`}>✕</button>}
+          </div>
+        ))}
+        {!docs.loading && docs.data?.length === 0 && <div className="muted">No design uploaded yet.</div>}
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Scope of works ---------- */
+export function ScopeOfWorks({ project, role, me, onSaved }: { project: Proj; role: Role | null; me: Me; onSaved: () => void }) {
+  const [text, setText] = useState(project.scope_of_works ?? '')
+  const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const [err, setErr] = useState<string | null>(null)
+  const editable = isEditor(role)
+  const dirty = text !== (project.scope_of_works ?? '')
+  const save = async () => {
+    setState('saving'); setErr(null)
+    const r = await supabase.from('projects').update({ scope_of_works: text.trim() || null, scope_updated_at: new Date().toISOString(), scope_updated_by_name: me.name }).eq('id', project.id)
+    if (r.error) { setErr(r.error.message); setState('idle'); return }
+    setState('saved'); onSaved()
+  }
+  return (
+    <div className="card">
+      <div className="head" style={{ marginBottom: 4 }}>
+        <h2>Scope of works</h2>
+        {editable && <button className="btn primary" disabled={!dirty || state === 'saving'} onClick={save}>{state === 'saving' ? 'Saving…' : 'Save scope'}</button>}
+      </div>
+      <p className="muted small">
+        {project.scope_updated_at ? `Last saved ${day(project.scope_updated_at)} by ${project.scope_updated_by_name ?? 'unknown'}` : 'Not written yet.'}
+        {state === 'saved' && !dirty && <span className="t-ok"> · ✓ Saved</span>}
+      </p>
+      {editable
+        ? <textarea className="field" rows={8} style={{ width: '100%', marginTop: 8 }} value={text} onChange={e => { setText(e.target.value); setState('idle') }}
+            placeholder="What ETA is supplying on this project: areas, scaffold types, duty, access, staging, exclusions." aria-label="Scope of works" />
+        : <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{project.scope_of_works || <span className="muted">No scope written yet.</span>}</p>}
+      <Err text={err} />
+    </div>
+  )
+}
+
+/* ---------- Quick quotes with project rates ---------- */
+interface CardRow { id: string; name: string; client_id: string | null; is_standard: boolean; project_id: string | null }
+interface ItemRow { id: string; card_id: string; category: string; code: string | null; description: string; unit: string; rate: number | null; cost: number | null; sort: number }
+interface QuoteRow { id: string; quote_no: string; kind: string; title: string; status: string; total: number; created_at: string }
+const QSTATUS: Record<string, [string, string, string]> = {
+  quoting: ['Draft', 't-info', '✎'], submitted: ['Submitted', 't-warn', '◔'], won: ['Won', 't-ok', '✓'], lost: ['Lost', 't-bad', '✕'], on_hold: ['On hold', 't-info', '‖'],
+}
+export function ProjectQuotes({ project, role }: { project: Proj; role: Role | null }) {
+  const [tick, setTick] = useState(0)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const cards = useQuery<CardRow[]>(() => supabase.from('rate_cards').select('id,name,client_id,is_standard,project_id'), [tick])
+  const items = useQuery<ItemRow[]>(() => supabase.from('rate_card_items').select('*').order('sort'), [tick])
+  const quotes = useQuery<QuoteRow[]>(() => supabase.from('quotes').select('id,quote_no,kind,title,status,total,created_at').eq('project_id', project.id).order('created_at', { ascending: false }), [project.id])
+  const all = cards.data ?? []
+  const own = all.find(c => c.project_id === project.id)
+  const clientCard = all.find(c => !c.project_id && c.client_id && c.client_id === project.clients?.id)
+  const std = all.find(c => c.is_standard)
+  const using = own ?? clientCard ?? std
+  const ci = (items.data ?? []).filter(i => i.card_id === using?.id)
+  const unset = ci.filter(i => i.rate == null).length
+  const editor = isEditor(role)
+
+  const setRates = async () => {
+    const from = clientCard ?? std
+    setBusy(true); setErr(null)
+    const r = await supabase.from('rate_cards').insert({ name: `Job ${project.job_no} rates`, project_id: project.id, notes: `Set for ${project.name}. Copied from ${from?.name ?? 'blank'}.` }).select('id').single()
+    if (r.error || !r.data) { setErr(r.error?.message ?? 'Could not create card'); setBusy(false); return }
+    const base = (items.data ?? []).filter(i => i.card_id === from?.id)
+    if (base.length) {
+      const e = await supabase.from('rate_card_items').insert(base.map(({ category, code, description, unit, rate, cost, sort }) => ({ card_id: r.data.id, category, code, description, unit, rate, cost, sort })))
+      if (e.error) setErr(e.error.message)
+    }
+    setBusy(false); setTick(t => t + 1)
+  }
+  const saveRate = async (id: string, rate: number | null) => {
+    const r = await supabase.from('rate_card_items').update({ rate }).eq('id', id)
+    if (r.error) setErr(r.error.message); else setTick(t => t + 1)
+  }
+  const shown = ci.filter(i => i.category !== 'Crew')
+
+  return (
+    <div className="card">
+      <div className="head" style={{ marginBottom: 4 }}>
+        <h2>Quick quotes</h2>
+        {canWork(role) && <a className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/quotes/quick/new/${project.id}`}>+ Quick quote for this project</a>}
+      </div>
+      <p className="small" style={{ marginTop: 4 }}>
+        Priced on <b>{using?.name ?? 'no rates card'}</b>
+        <span className="muted"> {own ? '(project rates)' : clientCard ? '(client rates, no project rates set)' : '(standard rates, no project rates set)'}</span>
+        {unset > 0 && <span className="status t-warn" style={{ marginLeft: 8 }}><span aria-hidden="true">!</span>{unset} not set</span>}
+      </p>
+      {editor && !own && <button className="btn" style={{ marginTop: 8 }} disabled={busy || cards.loading} onClick={setRates}>{busy ? 'Creating…' : `Set project rates (copy from ${clientCard ? 'client' : 'standard'} card)`}</button>}
+      <Err text={err ?? quotes.error} />
+
+      {own && (
+        <details style={{ marginTop: 10 }}>
+          <summary className="small" style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>Project rates ({shown.length} items){editor ? ', tap to edit' : ''}</summary>
+          <table style={{ marginTop: 6 }}>
+            <thead><tr><th>Item</th><th>Unit</th><th style={{ textAlign: 'right' }}>Rate (ex GST)</th></tr></thead>
+            <tbody>{shown.map(i => (
+              <tr key={i.id}><td className="small">{i.description}</td><td className="small muted">{i.unit}</td>
+                <td style={{ textAlign: 'right' }}>{editor
+                  ? <input className="field num" type="number" min={0} step="any" placeholder="Not set" defaultValue={i.rate ?? ''} style={{ width: 120, textAlign: 'right', minHeight: 40, borderColor: i.rate == null ? 'var(--warn)' : undefined }}
+                      onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.rate) saveRate(i.id, v) }} aria-label={`Project rate for ${i.description}`} />
+                  : i.rate == null ? <span className="t-warn small">! Not set</span> : <span className="num">{money(i.rate)}</span>}</td></tr>
+            ))}</tbody>
+          </table>
+          {editor && <p className="small" style={{ marginTop: 6 }}><a href="#/quotes/rates">Open in Rates Card</a> for crew rates and internal costs.</p>}
+        </details>
+      )}
+
+      <div className="list small" style={{ marginTop: 10 }}>
+        {(quotes.data ?? []).map(qr => {
+          const s = QSTATUS[qr.status] ?? QSTATUS.quoting
+          return (
+            <div key={qr.id} className="row" style={{ alignItems: 'center', cursor: 'pointer' }} onClick={() => go(`quotes/${qr.kind}/${qr.quote_no}`)}>
+              <a className="num" href={`#/quotes/${qr.kind}/${qr.quote_no}`}><b>{qr.quote_no}</b></a>
+              <span>{qr.title}<span className="muted"> · {qr.kind === 'quick' ? 'Quick quote' : 'Estimate'}</span></span>
+              <span className="num" style={{ marginLeft: 'auto' }}>{money(qr.total)}</span>
+              <span className={`status ${s[1]}`}><span aria-hidden="true">{s[2]}</span>{s[0]}</span>
+            </div>
+          )
+        })}
+        {!quotes.loading && quotes.data?.length === 0 && <div className="muted">No quotes on this project yet.</div>}
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Work records ---------- */
+interface WR { id: string; ref: string | null; kind: 'contract' | 'variation' | 'unsure'; description: string; hours: number | null; value: number | null; priced: boolean; worked_on: string; created_by_name: string | null }
+const KIND: Record<WR['kind'], [string, string, string]> = { contract: ['Contract', 't-ok', '✓'], variation: ['Variation', 't-warn', '±'], unsure: ['Unsure', 't-info', '?'] }
+export function WorkRecords({ project, role, me }: { project: Proj; role: Role | null; me: Me }) {
+  const [tick, setTick] = useState(0)
+  const [adding, setAdding] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [f, setF] = useState({ kind: 'contract' as WR['kind'], description: '', hours: '', value: '', worked_on: new Date().toISOString().slice(0, 10) })
+  const rows = useQuery<WR[]>(() => canWork(role) ? supabase.from('work_records').select('*').eq('project_id', project.id).order('worked_on', { ascending: false }) : none, [project.id, tick])
+  const editor = isEditor(role)
+  if (!canWork(role)) return null
+  const list = rows.data ?? []
+  const hours = list.reduce((a, r) => a + Number(r.hours ?? 0), 0)
+  const toPrice = list.filter(r => r.kind !== 'contract' && !r.priced).length
+
+  const add = async () => {
+    if (!f.description.trim()) return setErr('Add a description.')
+    setErr(null)
+    const r = await supabase.from('work_records').insert({
+      project_id: project.id, kind: f.kind, description: f.description.trim(), worked_on: f.worked_on,
+      hours: f.hours === '' ? null : Number(f.hours), value: editor && f.value !== '' ? Number(f.value) : null, created_by_name: me.name,
+    })
+    if (r.error) return setErr(r.error.message)
+    setF({ ...f, description: '', hours: '', value: '' }); setAdding(false); setTick(t => t + 1)
+  }
+  const togglePriced = async (w: WR) => {
+    const r = await supabase.from('work_records').update({ priced: !w.priced }).eq('id', w.id)
+    if (r.error) setErr(r.error.message); else setTick(t => t + 1)
+  }
+
+  return (
+    <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div style={{ padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div><h2>Work records</h2><p className="muted small num">{list.length} records · {hours} hrs{toPrice > 0 ? ` · ${toPrice} variation or unsure not priced` : ''}</p></div>
+        <button className="btn primary" onClick={() => setAdding(a => !a)}>{adding ? 'Cancel' : '+ Add work record'}</button>
+      </div>
+      {adding && (
+        <div style={{ padding: '0 18px 16px', display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))' }}>
+          <label className="small">Type
+            <select className="field" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as WR['kind'] })}>
+              <option value="contract">Contract works</option><option value="variation">Variation</option><option value="unsure">Unsure, check with PM</option>
+            </select></label>
+          <label className="small">Date<input className="field" type="date" value={f.worked_on} onChange={e => setF({ ...f, worked_on: e.target.value })} /></label>
+          <label className="small">Hours<input className="field num" type="number" min={0} step="0.5" value={f.hours} onChange={e => setF({ ...f, hours: e.target.value })} /></label>
+          {editor && <label className="small">Value ex GST<input className="field num" type="number" min={0} step="any" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} placeholder="Optional" /></label>}
+          <label className="small" style={{ gridColumn: '1 / -1' }}>What was done
+            <textarea className="field" rows={3} style={{ width: '100%' }} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="Where, what, who asked for it" /></label>
+          <div style={{ gridColumn: '1 / -1' }}><button className="btn primary" onClick={add}>Save work record</button></div>
+        </div>
+      )}
+      {err && <div style={{ padding: '0 18px' }}><Err text={err} /></div>}
+      <table>
+        <thead><tr><th>Ref</th><th>Date</th><th>Type</th><th>What was done</th><th style={{ textAlign: 'right' }}>Hours</th>{editor && <th style={{ textAlign: 'right' }}>Value</th>}<th>Priced</th></tr></thead>
+        <tbody>
+          {list.map(w => {
+            const k = KIND[w.kind]
+            return (
+              <tr key={w.id}>
+                <td className="num small">{w.ref ?? '-'}</td><td className="num small">{day(w.worked_on)}</td>
+                <td><span className={`status ${k[1]}`}><span aria-hidden="true">{k[2]}</span>{k[0]}</span></td>
+                <td>{w.description}<div className="muted small">{w.created_by_name ?? ''}</div></td>
+                <td className="num" style={{ textAlign: 'right' }}>{w.hours ?? '-'}</td>
+                {editor && <td className="num" style={{ textAlign: 'right' }}>{w.value == null ? '-' : money(w.value)}</td>}
+                <td>{w.kind === 'contract' ? <span className="muted small">n/a</span>
+                  : <button className={`chip ${w.priced ? 'on' : ''}`} aria-pressed={w.priced} onClick={() => togglePriced(w)} disabled={!editor}>{w.priced ? '✓ Priced' : '○ Not priced'}</button>}</td>
+              </tr>
+            )
+          })}
+          {!rows.loading && list.length === 0 && <tr><td colSpan={7} className="muted">No work records yet.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  )
+}

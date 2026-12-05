@@ -51,7 +51,7 @@ function Txt({ label, value, onChange, disabled, type = 'text', placeholder }: {
 }
 
 /* ---------- builder ---------- */
-export function QuoteBuilder({ kind, quoteNo, role, me }: { kind: Kind; quoteNo: string; role: Role | null; me: Me }) {
+export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kind; quoteNo: string; projectId?: string; role: Role | null; me: Me }) {
   const isNew = quoteNo === 'new'
   const editor = isEditor(role)
   const [q, setQ] = useState<Q>({ kind, status: 'quoting', title: '', scope: null, client_id: null, client_division_id: null, project_id: null, revision: '0', discipline: 'Scaffolding', rate_profile: 'Metro', valid_days: 30, doc: blankDoc() })
@@ -67,7 +67,7 @@ export function QuoteBuilder({ kind, quoteNo, role, me }: { kind: Kind; quoteNo:
   const projects = useQuery<{ id: string; job_no: string; name: string; client_id: string; client_division_id: string | null; sites: { name: string; town: string } | null }[]>(
     () => supabase.from('projects').select('id,job_no,name,client_id,client_division_id,sites(name,town)').order('job_no'), [tick])
   const crew = useQuery<{ id: string; name: string; classification: string }[]>(() => supabase.from('crew').select('id,name,classification').eq('active', true).order('name'))
-  const cards = useQuery<{ id: string; client_id: string | null; is_standard: boolean; name: string }[]>(() => supabase.from('rate_cards').select('id,client_id,is_standard,name'))
+  const cards = useQuery<{ id: string; client_id: string | null; project_id: string | null; is_standard: boolean; name: string }[]>(() => supabase.from('rate_cards').select('id,client_id,project_id,is_standard,name'))
   const cardItems = useQuery<{ card_id: string; code: string | null; rate: number | null; cost: number | null }[]>(() => supabase.from('rate_card_items').select('card_id,code,rate,cost'))
 
   useEffect(() => {
@@ -82,10 +82,18 @@ export function QuoteBuilder({ kind, quoteNo, role, me }: { kind: Kind; quoteNo:
     })
   }, [quoteNo, isNew])
 
+  // Started from a project page: fill client, division and project
+  useEffect(() => {
+    if (!isNew || !projectId || !projects.data) return
+    const p = projects.data.find(x => x.id === projectId)
+    if (p) setQ(x => (x.project_id ? x : { ...x, client_id: p.client_id, client_division_id: p.client_division_id, project_id: p.id, title: x.title || p.name }))
+  }, [isNew, projectId, projects.data])
+
   const card = useMemo(() => {
     const all = cards.data ?? []
-    return all.find(c => c.client_id && c.client_id === q.client_id) ?? all.find(c => c.is_standard)
-  }, [cards.data, q.client_id])
+    return (q.project_id ? all.find(c => c.project_id === q.project_id) : undefined)
+      ?? all.find(c => !c.project_id && c.client_id && c.client_id === q.client_id) ?? all.find(c => c.is_standard)
+  }, [cards.data, q.client_id, q.project_id])
   const rates: Rates = useMemo(() => {
     const out: Rates = {}
     for (const i of cardItems.data ?? []) if (i.card_id === card?.id && i.code) out[i.code] = { rate: i.rate == null ? null : Number(i.rate), cost: i.cost == null ? null : Number(i.cost) }
@@ -167,7 +175,7 @@ export function QuoteBuilder({ kind, quoteNo, role, me }: { kind: Kind; quoteNo:
               <option value="">Select…</option>{(crew.data ?? []).filter(c => /supervisor|leading/i.test(c.classification)).concat((crew.data ?? []).filter(c => !/supervisor|leading/i.test(c.classification))).map(c => <option key={c.id} value={c.name}>{c.name} · {c.classification}</option>)}
             </select></label>
           <div><p className="small">Rate profile, drives labour rates</p><Seg label="Rate profile" value={q.rate_profile} options={['Metro', 'Regional'] as const} disabled={locked} onChange={v => set({ rate_profile: v })} />
-            <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>Pricing from {card?.name ?? 'the rates card'}. Edit it under Rates Card.</p></div>
+            <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>Pricing from {card?.name ?? 'the rates card'}{card?.project_id ? ' (project rates)' : ''}. Edit it under Rates Card.</p></div>
           <div className="small">Quote no.<div className="field num" style={{ display: 'flex', alignItems: 'center', opacity: .8 }}>{q.quote_no ?? 'Auto-numbered when saved'}</div></div>
         </div>
 

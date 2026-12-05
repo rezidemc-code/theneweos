@@ -8,7 +8,7 @@ import { QuoteBuilder } from './QuoteBuilder'
 type Tab = 'quick' | 'rates' | 'estimate'
 type Kind = 'quick' | 'estimate'
 interface Me { id: string; name: string }
-interface Card { id: string; name: string; client_id: string | null; is_standard: boolean; notes: string | null; clients?: { name: string } | null }
+interface Card { id: string; name: string; client_id: string | null; project_id: string | null; is_standard: boolean; notes: string | null; clients?: { name: string } | null; projects?: { job_no: string; name: string } | null }
 interface CardItem { id: string; card_id: string; category: string; code: string | null; description: string; unit: string; rate: number | null; cost: number | null; sort: number }
 interface QuoteRow {
   id: string; quote_no: string; kind: Kind; title: string; status: string; total: number; sent_on: string | null; created_at: string
@@ -31,7 +31,7 @@ function StatusBadge({ s }: { s: string }) {
   return <span className={`status ${m.tone}`}><span aria-hidden="true">{m.icon}</span>{m.label}</span>
 }
 
-export function QuotesPage({ tab, arg, role, me }: { tab?: string; arg?: string; role: Role | null; me: Me }) {
+export function QuotesPage({ tab, arg, projectId, role, me }: { tab?: string; arg?: string; projectId?: string; role: Role | null; me: Me }) {
   const editor = isEditor(role)
   const tabs: [Tab, string, string][] = [
     ['quick', 'Quick Quote', 'Fast price on site, for supervisors'],
@@ -51,8 +51,8 @@ export function QuotesPage({ tab, arg, role, me }: { tab?: string; arg?: string;
         ))}
       </div>
       {current === 'rates' && <RatesCard editor={editor} />}
-      {current === 'quick' && (arg ? <QuoteBuilder kind="quick" quoteNo={arg} role={role} me={me} /> : <QuoteList kind="quick" role={role} me={me} />)}
-      {current === 'estimate' && editor && (arg ? <QuoteBuilder kind="estimate" quoteNo={arg} role={role} me={me} /> : <QuoteList kind="estimate" role={role} me={me} />)}
+      {current === 'quick' && (arg ? <QuoteBuilder kind="quick" quoteNo={arg} projectId={projectId} role={role} me={me} /> : <QuoteList kind="quick" role={role} me={me} />)}
+      {current === 'estimate' && editor && (arg ? <QuoteBuilder kind="estimate" quoteNo={arg} projectId={projectId} role={role} me={me} /> : <QuoteList kind="estimate" role={role} me={me} />)}
     </main>
   )
 }
@@ -105,7 +105,7 @@ function RatesCard({ editor }: { editor: boolean }) {
   const [sel, setSel] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [newClient, setNewClient] = useState('')
-  const cards = useQuery<Card[]>(() => supabase.from('rate_cards').select('*, clients(name)').order('is_standard', { ascending: false }).order('name'), [tick])
+  const cards = useQuery<Card[]>(() => supabase.from('rate_cards').select('*, clients(name), projects(job_no,name)').order('is_standard', { ascending: false }).order('name'), [tick])
   const items = useQuery<CardItem[]>(() => supabase.from('rate_card_items').select('*').order('sort'), [tick])
   const clients = useQuery<{ id: string; name: string }[]>(() => supabase.from('clients').select('id,name').order('name'))
   const card = (cards.data ?? []).find(c => c.id === sel) ?? (cards.data ?? [])[0]
@@ -134,7 +134,7 @@ function RatesCard({ editor }: { editor: boolean }) {
       <div className="grid" style={{ alignContent: 'start' }}>
         {(cards.data ?? []).map(c => (
           <button key={c.id} className="card click" style={{ textAlign: 'left', borderColor: card?.id === c.id ? 'var(--acc)' : undefined }} onClick={() => setSel(c.id)}>
-            <h3>{c.name}</h3><p className="muted small">{c.is_standard ? 'Used when a client has no card of its own' : c.clients?.name}</p>
+            <h3>{c.name}</h3><p className="muted small">{c.is_standard ? 'Used when a client has no card of its own' : c.projects ? `Project rates · Job ${c.projects.job_no}` : c.clients?.name}</p>
           </button>
         ))}
         {editor && (
@@ -142,7 +142,7 @@ function RatesCard({ editor }: { editor: boolean }) {
             <p className="small" style={{ marginBottom: 6 }}>New client rates card</p>
             <select className="field" value={newClient} onChange={e => setNewClient(e.target.value)} aria-label="Client for new rates card">
               <option value="">Choose client</option>
-              {(clients.data ?? []).filter(c => !(cards.data ?? []).some(x => x.client_id === c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {(clients.data ?? []).filter(c => !(cards.data ?? []).some(x => x.client_id === c.id && !x.project_id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <button className="btn" style={{ marginTop: 8, width: '100%' }} disabled={!newClient} onClick={newClientCard}>Create from standard rates</button>
           </div>

@@ -1,4 +1,6 @@
-import { supabase, type Project, type Tag } from '../lib/supabase'
+import { useState } from 'react'
+import { supabase, type Project, type Role, type Tag } from '../lib/supabase'
+import { DesignFiles, ScopeOfWorks, ProjectQuotes, WorkRecords } from '../components/ProjectWorkspace'
 import { useQuery } from '../lib/useQuery'
 import { day, money } from '../lib/format'
 import { go } from '../lib/route'
@@ -29,13 +31,14 @@ export function Projects() {
   )
 }
 
-export function ProjectPage({ jobNo }: { jobNo: string }) {
-  const p = useQuery<Project>(() => supabase.from('projects').select('*, clients(id,name), client_divisions(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo])
+export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | null; me: { id: string; name: string } }) {
+  const [tick, setTick] = useState(0)
+  const p = useQuery<Project & { scope_of_works?: string | null; scope_updated_at?: string | null; scope_updated_by_name?: string | null }>(() => supabase.from('projects').select('*, clients(id,name), client_divisions(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo, tick])
   const tags = useQuery<Tag[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id])
   const gates = useQuery<{ id: string; stage: string; label: string; done: boolean }[]>(() => p.data ? supabase.from('project_gates').select('id,stage,label,done').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
   const contacts = useQuery<{ name: string; role: string; phone: string | null }[]>(() => p.data ? supabase.from('project_contacts').select('name,role,phone').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
 
-  if (p.loading) return <main><p className="muted">Loading…</p></main>
+  if (p.loading && !p.data) return <main><p className="muted">Loading…</p></main>
   if (!p.data) return <main><div className="card">Project {jobNo} not found. <a href="#/projects">Back to projects</a></div></main>
   const pr = p.data
   return (
@@ -51,6 +54,12 @@ export function ProjectPage({ jobNo }: { jobNo: string }) {
         <div className="card"><p className="muted small">Handover due</p><div className="kpi num">{day(pr.handover_due)}</div></div>
         <div className="card"><p className="muted small">Contract incl. variations</p><div className="kpi num">{pr.contract_value ? money(pr.contract_value + pr.approved_variations) : 'Hidden'}</div></div>
       </div>
+      <div className="grid g2" style={{ marginTop: 16, alignItems: 'start' }}>
+        <ScopeOfWorks key={pr.id + (pr.scope_updated_at ?? '')} project={pr} role={role} me={me} onSaved={() => setTick(t => t + 1)} />
+        <DesignFiles project={pr} role={role} me={me} />
+      </div>
+      <div style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
+      <div style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
       <div className="grid g2" style={{ marginTop: 16 }}>
         <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
           <div style={{ padding: 18 }}><h2>Scaffold tags</h2></div>

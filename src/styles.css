@@ -148,3 +148,4 @@ textarea.field { font: inherit; line-height: 1.5 }
 @media (max-width: 700px) { .cd { padding: 20px } .cd-two { grid-template-columns: 1fr } .cd-two > div + div { border-left: 0; border-top: 1px solid #dde5e0 } .cd-table { font-size: 10px } }
 @media print { .qb-bar { display: none } main { padding: 0 } .cd { padding: 0; max-width: none } }
 .btn:disabled, .chip:disabled { opacity: .45; cursor: not-allowed; box-shadow: none }
+.linkbtn { background: none; border: 0; padding: 0; min-height: 48px; color: inherit; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; font: inherit }
