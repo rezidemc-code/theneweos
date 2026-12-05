@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { supabase, type Profile } from './lib/supabase'
+import { useRoute } from './lib/route'
+import { TopNav } from './components/TopNav'
+import { Home } from './pages/Home'
+import { Projects, ProjectPage } from './pages/Projects'
+import { Tags, TagPage, PublicTag } from './pages/Tags'
+import { Pending, Placeholder, SignIn } from './pages/Other'
+
+export default function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem('eos-theme') ?? 'green')
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [page, arg] = useRoute()
+
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('eos-theme', theme) }, [theme])
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  useEffect(() => {
+    if (!session) { setProfile(null); return }
+    supabase.from('profiles').select('*').eq('id', session.user.id).single().then(({ data }) => setProfile(data))
+  }, [session])
+
+  // Public QR page works without sign-in
+  if (page === 't' && arg) return <PublicTag tagNo={decodeURIComponent(arg)} />
+  if (session === undefined) return <div className="center muted">Loading…</div>
+  if (!session) return <SignIn />
+  if (!profile) return <div className="center muted">Loading your profile…</div>
+  if (!profile.role) return <Pending profile={profile} />
+
+  let body
+  switch (page) {
+    case 'projects': body = <Projects />; break
+    case 'project': body = <ProjectPage jobNo={decodeURIComponent(arg ?? '')} />; break
+    case 'tags': body = <Tags />; break
+    case 'tag': body = <TagPage tagNo={decodeURIComponent(arg ?? '')} />; break
+    case 'hse': body = <Placeholder title="HSE" blurb="Prestarts, Take 5s, hazards, incidents and corrective actions." />; break
+    case 'quotes': body = <Placeholder title="Quotes" blurb="Quote pipeline, quote lines, work records and variations." />; break
+    case 'yard': body = <Placeholder title="Yard" blurb="Stock, material requests, picking, dispatch, the weekly planner and the crew register." />; break
+    default: body = <Home />
+  }
+  return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} />{body}</>
+}

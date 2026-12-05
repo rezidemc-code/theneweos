@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import { supabase, type Tag, type TagStatus } from '../lib/supabase'
+import { useQuery } from '../lib/useQuery'
+import { day, daysUntil, TAG_STATUS } from '../lib/format'
+import { go } from '../lib/route'
+import { TagStatusBadge } from '../components/Status'
+
+const FILTERS: [string, (t: Tag) => boolean][] = [
+  ['All', () => true],
+  ['In service', t => t.status === 'in_service'],
+  ['Due in 7 days', t => { const d = daysUntil(t.next_inspection_due); return t.status === 'in_service' && d != null && d <= 7 }],
+  ['On hold', t => t.status === 'hold'],
+  ['Not yet handed over', t => ['planned', 'design_required', 'erecting', 'awaiting_handover'].includes(t.status)],
+]
+
+export function Tags() {
+  const [f, setF] = useState(0)
+  const [q, setQ] = useState('')
+  const tags = useQuery<Tag[]>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').order('tag_no'))
+  const rows = (tags.data ?? []).filter(FILTERS[f][1]).filter(t => !q || `${t.tag_no} ${t.location} ${t.projects?.name}`.toLowerCase().includes(q.toLowerCase()))
+  return (
+    <main>
+      <div className="head"><h1>Scaffold tags</h1><span className="muted small num">{rows.length} of {tags.data?.length ?? 0}</span></div>
+      <div className="chips" style={{ marginBottom: 12 }}>
+        {FILTERS.map(([l], i) => <button key={l} className={`chip ${i === f ? 'on' : ''}`} aria-pressed={i === f} onClick={() => setF(i)}>{l}</button>)}
+      </div>
+      <input className="field" placeholder="Search tag, location or project" value={q} onChange={e => setQ(e.target.value)} aria-label="Search tags" style={{ marginBottom: 12 }} />
+      {tags.error && <div className="card">Could not load: {tags.error}</div>}
+      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+        <table>
+          <thead><tr><th>Tag</th><th>Project</th><th>Location</th><th>Type</th><th>Next inspection</th><th>Status</th></tr></thead>
+          <tbody>
+            {rows.map(t => {
+              const d = daysUntil(t.next_inspection_due)
+              return (
+                <tr key={t.id} className="row" onClick={() => go(`tag/${t.tag_no}`)}>
+                  <td className="num"><a href={`#/tag/${t.tag_no}`}><b>{t.tag_no}</b></a></td>
+                  <td className="small">{t.projects?.job_no} {t.projects?.name}</td>
+                  <td>{t.location}</td><td className="small">{t.scaffold_type} · {t.duty}</td>
+                  <td className={`num ${d != null && d <= 7 && t.status === 'in_service' ? 't-warn' : ''}`}>{day(t.next_inspection_due)}</td>
+                  <td><TagStatusBadge s={t.status} /></td>
+                </tr>
+              )
+            })}
+            {!tags.loading && rows.length === 0 && <tr><td colSpan={6} className="muted">No tags match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  )
+}
+
+export function TagPage({ tagNo }: { tagNo: string }) {
+  const t = useQuery<Tag>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').eq('tag_no', tagNo).single(), [tagNo])
+  const insp = useQuery<{ id: string; inspection_type: string; result: string; notes: string | null; inspector_name: string | null; inspected_at: string }[]>(
+    () => t.data ? supabase.from('inspections').select('*').eq('tag_id', t.data.id).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id])
+  if (t.loading) return <main><p className="muted">Loading…</p></main>
+  if (!t.data) return <main><div className="card">Tag {tagNo} not found. <a href="#/tags">Back to tags</a></div></main>
+  const tag = t.data
+  const publicUrl = `${location.origin}${location.pathname}#/t/${tag.tag_no}`
+  return (
+    <main>
+      <a href="#/tags" className="muted small">← Tags</a>
+      <div className="head" style={{ marginTop: 8 }}>
+        <div><p className="muted small num">{tag.projects?.job_no} {tag.projects?.name}</p><h1 className="num">{tag.tag_no}</h1></div>
+        <TagStatusBadge s={tag.status} />
+      </div>
+      {tag.status === 'hold' && <div className="card t-bad" style={{ marginBottom: 16, borderColor: 'var(--bad)' }}><b>✕ SCAFFOLD NOT TO BE USED.</b> {tag.status_note}</div>}
+      <div className="grid g2">
+        <div className="card">
+          <h2>Inspection history</h2>
+          <div className="list small" style={{ marginTop: 8 }}>
+            {(insp.data ?? []).map(i => (
+              <div key={i.id}><span className={i.result === 'pass' ? 't-ok' : 't-bad'}>{i.result === 'pass' ? '✓ Pass' : '✕ Fail'}</span>
+                <span className="num">{day(i.inspected_at)}</span><span>{i.inspection_type}</span><span className="muted">{i.inspector_name}{i.notes ? ` · ${i.notes}` : ''}</span></div>
+            ))}
+            {insp.data?.length === 0 && <div className="muted">No inspections recorded yet.</div>}
+          </div>
+        </div>
+        <div className="card">
+          <h2>Details</h2>
+          <div className="list small" style={{ marginTop: 8 }}>
+            <div><span className="muted">Location</span><span style={{ marginLeft: 'auto' }}>{tag.location}</span></div>
+            <div><span className="muted">Type</span><span style={{ marginLeft: 'auto' }}>{tag.scaffold_type}</span></div>
+            <div><span className="muted">Duty</span><span style={{ marginLeft: 'auto' }}>{tag.duty}</span></div>
+            <div><span className="muted">Erected</span><span className="num" style={{ marginLeft: 'auto' }}>{day(tag.erected_on)}</span></div>
+            <div><span className="muted">Next inspection</span><span className="num" style={{ marginLeft: 'auto' }}>{day(tag.next_inspection_due)}</span></div>
+          </div>
+          <p className="small" style={{ marginTop: 12 }}><a className="btn" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/t/${tag.tag_no}`}>Open public QR page</a></p>
+          <p className="muted small" style={{ wordBreak: 'break-all' }}>{publicUrl}</p>
+        </div>
+      </div>
+    </main>
+  )
+}
+
+// Public page a worker reaches by scanning the tag QR. No sign-in needed.
+export function PublicTag({ tagNo }: { tagNo: string }) {
+  const q = useQuery<{ tag_no: string; location: string; duty: string; status: TagStatus; status_note: string | null; last_inspected: string | null; next_inspection_due: string | null }[]>(
+    () => supabase.rpc('public_tag_status', { p_tag_no: tagNo }), [tagNo])
+  const t = q.data?.[0]
+  const m = t ? TAG_STATUS[t.status] : null
+  const safe = t?.status === 'in_service'
+  return (
+    <div className="center">
+      <div className="card auth" style={{ textAlign: 'center', borderColor: t ? (safe ? 'var(--ok)' : 'var(--bad)') : undefined }}>
+        <p className="brand" style={{ justifyContent: 'center' }}><span className="dot" />EOS scaffold tag</p>
+        {q.loading && <p className="muted">Checking tag…</p>}
+        {q.error && <p>Could not check this tag right now. Do not use this scaffold until a supervisor confirms it.</p>}
+        {!q.loading && !q.error && !t && <p>Tag {tagNo} not found. Do not use this scaffold until a supervisor confirms it.</p>}
+        {t && m && <>
+          <h1 className="num" style={{ margin: '16px 0 8px' }}>{t.tag_no}</h1>
+          <div className={`status t-${safe ? 'ok' : 'bad'}`} style={{ fontSize: 18, padding: '8px 16px' }}>{m.icon} {safe ? 'Safe to use' : 'Do not use'}</div>
+          <p style={{ marginTop: 12 }}>{m.label}{t.status_note ? `: ${t.status_note}` : ''}</p>
+          <div className="list small" style={{ textAlign: 'left', marginTop: 12 }}>
+            <div><span className="muted">Location</span><span style={{ marginLeft: 'auto' }}>{t.location}</span></div>
+            <div><span className="muted">Duty</span><span style={{ marginLeft: 'auto' }}>{t.duty}</span></div>
+            <div><span className="muted">Last inspected</span><span className="num" style={{ marginLeft: 'auto' }}>{day(t.last_inspected)}</span></div>
+            <div><span className="muted">Next inspection</span><span className="num" style={{ marginLeft: 'auto' }}>{day(t.next_inspection_due)}</span></div>
+          </div>
+        </>}
+      </div>
+    </div>
+  )
+}
