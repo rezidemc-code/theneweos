@@ -3,6 +3,7 @@ import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
+import { DivisionCard } from '../components/DivisionCard'
 
 const PRESETS = ['Regional', 'Metro', 'Corporate', 'Offshore']
 const canEdit = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
@@ -49,7 +50,7 @@ export function Clients({ role }: { role: Role | null }) {
   )
 }
 
-export function ClientPage({ id, role }: { id: string; role: Role | null }) {
+export function ClientPage({ id, role, me }: { id: string; role: Role | null; me: { id: string; name: string } }) {
   const [tick, setTick] = useState(0)
   const [custom, setCustom] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
@@ -95,18 +96,7 @@ export function ClientPage({ id, role }: { id: string; role: Role | null }) {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>Divisions</h2>
-        <div className="chips" style={{ marginTop: 12 }}>
-          {d.map(div => {
-            const n = p.filter(x => x.client_division_id === div.id).length
-            return (
-              <span key={div.id} className="chip on" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'default' }}>
-                {div.name} <span className="muted num">{n}</span>
-                {edit && n === 0 && <button className="btn" style={{ minHeight: 32, padding: '0 10px' }} aria-label={`Remove ${div.name}`} onClick={() => removeDivision(div)}>✕</button>}
-              </span>
-            )
-          })}
-          {d.length === 0 && <span className="muted small">No divisions yet.</span>}
-        </div>
+        <p className="muted small">Contacts and relationship feedback for each division are below.</p>
         {edit && (
           <>
             <p className="muted small" style={{ margin: '16px 0 8px' }}>Add a division</p>
@@ -118,6 +108,11 @@ export function ClientPage({ id, role }: { id: string; role: Role | null }) {
           </>
         )}
       </div>
+
+      {d.map(div => (
+        <DivisionCard key={div.id} div={div} projectCount={p.filter(x => x.client_division_id === div.id).length}
+          canEdit={edit} canFeedback={edit || role === 'supervisor'} me={me} onRemove={() => removeDivision(div)} />
+      ))}
 
       <h2 style={{ margin: '8px 0 12px' }}>Projects</h2>
       {groups.filter(g => g.div || g.items.length).map(g => (

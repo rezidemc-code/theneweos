@@ -38,7 +38,7 @@ export default function App() {
   let body
   switch (page) {
     case 'clients': body = <Clients role={profile.role} />; break
-    case 'client': body = <ClientPage id={arg ?? ''} role={profile.role} />; break
+    case 'client': body = <ClientPage id={arg ?? ''} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'projects': body = <Projects />; break
     case 'project': body = <ProjectPage jobNo={decodeURIComponent(arg ?? '')} />; break
     case 'tags': body = <Tags />; break
