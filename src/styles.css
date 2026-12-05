@@ -84,3 +84,7 @@ input.field:focus, .btn:focus-visible, .chip:focus-visible, .nav a:focus-visible
 .eos-rise{animation:eosRise .6s ease-out both}
 .eos-spin{transform-origin:center;transform-box:fill-box;animation:eosSpin 5s linear infinite}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+select.field, textarea.field { background: var(--card2); color: var(--text) }
+.field:disabled { opacity: .7 }
+@media (max-width: 900px) { .grid[style*="minmax(220px,1fr) 3fr"] { grid-template-columns: 1fr !important } }
+@media print { .top, .no-print { display: none !important } body { background: #fff; color: #000 } .print-sheet { border: 0 } }

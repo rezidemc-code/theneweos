@@ -8,13 +8,14 @@ import { Projects, ProjectPage } from './pages/Projects'
 import { Tags, TagPage, PublicTag } from './pages/Tags'
 import { Pending, Placeholder, SignIn } from './pages/Other'
 import { Clients, ClientPage } from './pages/Clients'
+import { QuotesPage } from './pages/Quotes'
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('eos-theme') ?? 'green')
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
-  const [page, arg] = useRoute()
+  const [page, arg, ...rest] = useRoute()
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('eos-theme', theme) }, [theme])
   useEffect(() => {
@@ -44,7 +45,7 @@ export default function App() {
     case 'tags': body = <Tags />; break
     case 'tag': body = <TagPage tagNo={decodeURIComponent(arg ?? '')} />; break
     case 'hse': body = <Placeholder title="HSE" blurb="Prestarts, Take 5s, hazards, incidents and corrective actions." />; break
-    case 'quotes': body = <Placeholder title="Quotes" blurb="Quote pipeline, quote lines, work records and variations." />; break
+    case 'quotes': body = <QuotesPage tab={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'yard': body = <Placeholder title="Yard" blurb="Stock, material requests, picking, dispatch, the weekly planner and the crew register." />; break
     default: body = <Home />
   }
