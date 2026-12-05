@@ -15,7 +15,7 @@ export interface Profile { id: string; email: string; full_name: string | null; 
 export interface Project {
   id: string; job_no: string; name: string; status: string; division: string
   contract_value: number; approved_variations: number; built_pct: number; handover_due: string | null
-  clients?: { name: string } | null; sites?: { name: string; town: string; region: string } | null
+  clients?: { id?: string; name: string } | null; client_divisions?: { name: string } | null; sites?: { name: string; town: string; region: string } | null
 }
 export interface Tag {
   id: string; tag_no: string; project_id: string; location: string; scaffold_type: string; duty: string

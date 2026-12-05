@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, type EventRow, type Profile } from '../lib/supabase'
 import { ago } from '../lib/format'
 
-const TABS = [['home', 'Home'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard']]
+const TABS = [['home', 'Home'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard']]
 
 export function TopNav({ page, theme, setTheme, profile }: { page: string; theme: string; setTheme: (t: string) => void; profile: Profile }) {
   const [events, setEvents] = useState<EventRow[]>([])
@@ -22,7 +22,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       <div className="bar">
         <a href="#/home" className="brand"><span className="dot eos-pulse" aria-hidden="true" />EOS</a>
         <nav className="nav" aria-label="Main">
-          {TABS.map(([k, l]) => <a key={k} href={`#/${k}`} className={page === k || (k === 'projects' && page === 'project') ? 'on' : ''}>{l}</a>)}
+          {TABS.map(([k, l]) => <a key={k} href={`#/${k}`} className={page === k || (k === 'projects' && page === 'project') || (k === 'clients' && page === 'client') ? 'on' : ''}>{l}</a>)}
         </nav>
         <div className="spacer" />
         <span className="pill"><span className={`dot ${live ? 'eos-pulse' : ''}`} style={live ? {} : { background: 'var(--muted)', boxShadow: 'none' }} />{live ? 'Live' : 'Connecting'}</span>

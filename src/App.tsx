@@ -7,6 +7,7 @@ import { Home } from './pages/Home'
 import { Projects, ProjectPage } from './pages/Projects'
 import { Tags, TagPage, PublicTag } from './pages/Tags'
 import { Pending, Placeholder, SignIn } from './pages/Other'
+import { Clients, ClientPage } from './pages/Clients'
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('eos-theme') ?? 'green')
@@ -36,6 +37,8 @@ export default function App() {
 
   let body
   switch (page) {
+    case 'clients': body = <Clients role={profile.role} />; break
+    case 'client': body = <ClientPage id={arg ?? ''} role={profile.role} />; break
     case 'projects': body = <Projects />; break
     case 'project': body = <ProjectPage jobNo={decodeURIComponent(arg ?? '')} />; break
     case 'tags': body = <Tags />; break

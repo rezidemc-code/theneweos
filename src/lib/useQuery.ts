@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export function useQuery<T>(fn: () => PromiseLike<{ data: T | null; error: { message: string } | null }>, deps: unknown[] = []) {
+export function useQuery<T>(fn: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -9,7 +9,7 @@ export function useQuery<T>(fn: () => PromiseLike<{ data: T | null; error: { mes
     setLoading(true)
     Promise.resolve(fn()).then(({ data, error }) => {
       if (!live) return
-      setData(data); setError(error?.message ?? null); setLoading(false)
+      setData(data as T | null); setError(error?.message ?? null); setLoading(false)
     }, (e: unknown) => { if (live) { setError(String(e)); setLoading(false) } })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -30,7 +30,7 @@ export function Projects() {
 }
 
 export function ProjectPage({ jobNo }: { jobNo: string }) {
-  const p = useQuery<Project>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo])
+  const p = useQuery<Project>(() => supabase.from('projects').select('*, clients(id,name), client_divisions(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo])
   const tags = useQuery<Tag[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id])
   const gates = useQuery<{ id: string; stage: string; label: string; done: boolean }[]>(() => p.data ? supabase.from('project_gates').select('id,stage,label,done').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
   const contacts = useQuery<{ name: string; role: string; phone: string | null }[]>(() => p.data ? supabase.from('project_contacts').select('name,role,phone').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
@@ -42,7 +42,7 @@ export function ProjectPage({ jobNo }: { jobNo: string }) {
     <main>
       <a href="#/projects" className="muted small">← Projects</a>
       <div className="head" style={{ marginTop: 8 }}>
-        <div><p className="muted small num">Job {pr.job_no} · {pr.clients?.name} · {pr.sites?.name}, {pr.sites?.town}</p><h1>{pr.name}</h1></div>
+        <div><p className="muted small num">Job {pr.job_no} · <a href={`#/client/${pr.clients?.id}`}>{pr.clients?.name}</a>{pr.client_divisions ? ` · ${pr.client_divisions.name}` : ''} · {pr.sites?.name}, {pr.sites?.town}</p><h1>{pr.name}</h1></div>
         <span className="pill">{pr.division} · Ringlock</span>
       </div>
       <div className="grid g4">
