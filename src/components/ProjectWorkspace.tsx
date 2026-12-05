@@ -6,6 +6,7 @@ import { go } from '../lib/route'
 
 interface Me { id: string; name: string }
 interface Proj { id: string; job_no: string; name: string; scope_of_works?: string | null; scope_updated_at?: string | null; scope_updated_by_name?: string | null; clients?: { id?: string; name: string } | null }
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const none = Promise.resolve({ data: [], error: null })
 const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
 const canWork = (r: Role | null) => isEditor(r) || r === 'supervisor'
@@ -130,7 +131,6 @@ export function ProjectQuotes({ project, role }: { project: Proj; role: Role | n
   const std = all.find(c => c.is_standard)
   const using = own ?? clientCard ?? std
   const ci = (items.data ?? []).filter(i => i.card_id === using?.id)
-  const unset = ci.filter(i => i.rate == null).length
   const editor = isEditor(role)
 
   const setRates = async () => {
@@ -150,6 +150,7 @@ export function ProjectQuotes({ project, role }: { project: Proj; role: Role | n
     if (r.error) setErr(r.error.message); else setTick(t => t + 1)
   }
   const shown = ci.filter(i => i.category !== 'Crew')
+  const unset = shown.filter(i => i.rate == null).length
 
   return (
     <div className="card">
@@ -167,7 +168,7 @@ export function ProjectQuotes({ project, role }: { project: Proj; role: Role | n
 
       {own && (
         <details style={{ marginTop: 10 }}>
-          <summary className="small" style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>Project rates ({shown.length} items){editor ? ', tap to edit' : ''}</summary>
+          <summary className="small" style={{ cursor: 'pointer', minHeight: 48, display: 'flex', alignItems: 'center' }}>▸ Project rates ({shown.length} items){editor ? ', tap to view and edit' : ''}</summary>
           <table style={{ marginTop: 6 }}>
             <thead><tr><th>Item</th><th>Unit</th><th style={{ textAlign: 'right' }}>Rate (ex GST)</th></tr></thead>
             <tbody>{shown.map(i => (
@@ -207,7 +208,7 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
   const [tick, setTick] = useState(0)
   const [adding, setAdding] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [f, setF] = useState({ kind: 'contract' as WR['kind'], description: '', hours: '', value: '', worked_on: new Date().toISOString().slice(0, 10) })
+  const [f, setF] = useState({ kind: 'contract' as WR['kind'], description: '', hours: '', value: '', worked_on: localDay() })
   const rows = useQuery<WR[]>(() => canWork(role) ? supabase.from('work_records').select('*').eq('project_id', project.id).order('worked_on', { ascending: false }) : none, [project.id, tick])
   const editor = isEditor(role)
   if (!canWork(role)) return null
@@ -233,7 +234,7 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
   return (
     <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
       <div style={{ padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div><h2>Work records</h2><p className="muted small num">{list.length} records · {hours} hrs{toPrice > 0 ? ` · ${toPrice} variation or unsure not priced` : ''}</p></div>
+        <div><h2>Work records</h2><p className="muted small num">{list.length} record{list.length === 1 ? '' : 's'} · {hours} hrs{toPrice > 0 ? ` · ${toPrice} variation or unsure not priced` : ''}</p></div>
         <button className="btn primary" onClick={() => setAdding(a => !a)}>{adding ? 'Cancel' : '+ Add work record'}</button>
       </div>
       {adding && (

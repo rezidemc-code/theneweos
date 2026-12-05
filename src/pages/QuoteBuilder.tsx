@@ -130,7 +130,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
       kind, client_id: q.client_id, client_division_id: q.client_division_id, project_id: q.project_id, title: q.title.trim(), scope: q.scope,
       revision: q.revision, discipline: q.discipline, rate_profile: q.rate_profile, valid_days: q.valid_days, doc: q.doc, rate_card_id: card?.id ?? null,
       total: Math.round(total * 100) / 100, status: status ?? q.status, updated_at: new Date().toISOString(),
-      ...(status === 'submitted' && !q.sent_on ? { sent_on: new Date().toISOString().slice(0, 10) } : {}),
+      ...(status === 'submitted' && !q.sent_on ? { sent_on: new Date().toLocaleDateString('en-CA') } : {}),
       ...(isNew ? { created_by_name: me.name } : {}),
     }
     const res = isNew ? await supabase.from('quotes').insert(body).select('*').single() : await supabase.from('quotes').update(body).eq('id', q.id!).select('*').single()
