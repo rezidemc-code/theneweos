@@ -226,6 +226,11 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
     if (r.error) return setErr(r.error.message)
     setF({ ...f, description: '', hours: '', value: '' }); setAdding(false); setTick(t => t + 1)
   }
+  const removeRec = async (w: WR) => {
+    if (!window.confirm(`Remove work record ${w.ref ?? ''}?`)) return
+    const r = await supabase.from('work_records').delete().eq('id', w.id)
+    if (r.error) setErr(r.error.message); else setTick(t => t + 1)
+  }
   const togglePriced = async (w: WR) => {
     const r = await supabase.from('work_records').update({ priced: !w.priced }).eq('id', w.id)
     if (r.error) setErr(r.error.message); else setTick(t => t + 1)
@@ -253,7 +258,7 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
       )}
       {err && <div style={{ padding: '0 18px' }}><Err text={err} /></div>}
       <table>
-        <thead><tr><th>Ref</th><th>Date</th><th>Type</th><th>What was done</th><th style={{ textAlign: 'right' }}>Hours</th>{editor && <th style={{ textAlign: 'right' }}>Value</th>}<th>Priced</th></tr></thead>
+        <thead><tr><th>Ref</th><th>Date</th><th>Type</th><th>What was done</th><th style={{ textAlign: 'right' }}>Hours</th>{editor && <th style={{ textAlign: 'right' }}>Value</th>}<th>Priced</th>{editor && <th />}</tr></thead>
         <tbody>
           {list.map(w => {
             const k = KIND[w.kind]
@@ -266,10 +271,11 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
                 {editor && <td className="num" style={{ textAlign: 'right' }}>{w.value == null ? '-' : money(w.value)}</td>}
                 <td>{w.kind === 'contract' ? <span className="muted small">n/a</span>
                   : <button className={`chip ${w.priced ? 'on' : ''}`} aria-pressed={w.priced} onClick={() => togglePriced(w)} disabled={!editor}>{w.priced ? '✓ Priced' : '○ Not priced'}</button>}</td>
+                {editor && <td><button className="btn" style={{ minHeight: 40 }} onClick={() => removeRec(w)} aria-label={`Remove work record ${w.ref ?? ''}`}>✕</button></td>}
               </tr>
             )
           })}
-          {!rows.loading && list.length === 0 && <tr><td colSpan={7} className="muted">No work records yet.</td></tr>}
+          {!rows.loading && list.length === 0 && <tr><td colSpan={8} className="muted">No work records yet.</td></tr>}
         </tbody>
       </table>
     </div>
