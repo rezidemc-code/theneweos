@@ -191,7 +191,7 @@ export function QuoteBuilder({ kind, quoteNo, role, me }: { kind: Kind; quoteNo:
         </div>
 
         {q.client_id && needProject && !locked && (
-          <NewProject clientId={q.client_id} divisions={clientDivs} existingJobNos={(projects.data ?? []).map(p => p.job_no)}
+          <NewProject clientId={q.client_id} hasProjects={clientProjects.length > 0} divisions={clientDivs} existingJobNos={(projects.data ?? []).map(p => p.job_no)}
             onCreated={p => { setTick(t => t + 1); set({ project_id: p.id, client_division_id: p.client_division_id, title: q.title || p.name }) }} />
         )}
 
@@ -329,8 +329,8 @@ export function QuoteBuilder({ kind, quoteNo, role, me }: { kind: Kind; quoteNo:
 }
 
 /* ---------- create project prompt ---------- */
-function NewProject({ clientId, divisions, existingJobNos, onCreated }: {
-  clientId: string; divisions: { id: string; name: string }[]; existingJobNos: string[]
+function NewProject({ clientId, hasProjects, divisions, existingJobNos, onCreated }: {
+  clientId: string; hasProjects: boolean; divisions: { id: string; name: string }[]; existingJobNos: string[]
   onCreated: (p: { id: string; name: string; client_division_id: string | null }) => void
 }) {
   const next = String(Math.max(0, ...existingJobNos.map(j => parseInt(j, 10)).filter(n => !isNaN(n))) + 1)
@@ -350,7 +350,7 @@ function NewProject({ clientId, divisions, existingJobNos, onCreated }: {
   }
   return (
     <div className="card" style={{ marginTop: 14, borderColor: 'var(--warn)' }}>
-      <h3 className="t-warn">! No project yet. Create the project first</h3>
+      <h3 className="t-warn">! {hasProjects ? 'Pick the project above, or create a new one first' : 'No project yet. Create the project first'}</h3>
       <p className="muted small" style={{ margin: '4px 0 10px' }}>Every quote hangs off a project. It is created as a lead and moves on when the quote is won.</p>
       <div className="qb-grid">
         <Txt label="Project name" value={name} onChange={setName} placeholder="For example: Piazza refurbishment" />
