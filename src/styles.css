@@ -89,3 +89,61 @@ select.field, textarea.field { background: var(--card2); color: var(--text) }
 @media (max-width: 900px) { .grid[style*="minmax(220px,1fr) 3fr"] { grid-template-columns: 1fr !important } }
 @media print { .top, .no-print { display: none !important } body { background: #fff; color: #000 } .print-sheet { border: 0 } }
 textarea.field { font: inherit; line-height: 1.5 }
+
+/* quote builder, laid out like the current EOS quote screens */
+.qb { max-width: 860px; margin: 0 auto; padding-bottom: 110px }
+.qb-section { margin-bottom: 14px }
+.qb-title { font: 700 13px/1.2 Jost, sans-serif; letter-spacing: 1.4px; color: var(--acc); display: flex; align-items: center; gap: 8px }
+[data-theme='green'] .qb-title { color: var(--text) }
+.qb-badge { display: inline-block; font: 700 11px Mulish, sans-serif; letter-spacing: .5px; padding: 3px 8px; border-radius: 6px; background: var(--deep); color: #fff; border: 1px solid var(--acc) }
+.qb-internal { background: transparent; color: var(--warn); border-color: var(--warn) }
+.qb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px }
+.qb-seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 4px }
+.qb-seg button { flex: 1; min-height: 44px; border: 0; background: var(--card2); cursor: pointer; font-weight: 700; color: var(--muted) }
+.qb-seg button.on { background: var(--deep); color: #fff; box-shadow: inset 0 0 0 1px var(--acc) }
+[data-theme='white'] .qb-seg button.on { background: var(--acc) }
+.qb-affix { display: flex; align-items: center; gap: 4px } .qb-affix i { font-style: normal; color: var(--muted) }
+.qb-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px } .qb-check input { width: 22px; height: 22px; accent-color: var(--acc) }
+.qb-crew { display: grid; gap: 8px }
+.qb-stepper { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line) }
+.qb-stepper > span:last-child { display: flex; align-items: center; gap: 14px }
+.qb-stepper button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); font-size: 20px; cursor: pointer }
+.qb-item { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; background: var(--card2) }
+.qb-item-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px }
+.qb-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--deep); color: #fff; font-weight: 700 }
+.qb-item-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line) }
+.qb-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px } .qb-row .field { margin-top: 0 }
+.qb-details { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px }
+.qb-details summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-weight: 700 }
+.qb-preset { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--acc-soft) }
+.qb-list { border: 1px solid var(--line); border-radius: 10px; margin-top: 8px }
+.qb-list-head { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: transparent; border: 0; cursor: pointer }
+.qb-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: min(860px, 100%); display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 18px; background: var(--card); border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; z-index: 20; box-shadow: 0 -10px 30px rgba(0,0,0,.35) }
+
+/* client document: always white paper, like the current EOS estimate */
+.cd { background: #fff; color: #10201a; max-width: 900px; margin: 0 auto; padding: 48px; border-radius: 6px; font-size: 14px }
+.cd p { margin: 2px 0 } .cd ol { padding-left: 20px } .cd small { font-size: 11px; color: #5b6b63 }
+.cd-cover { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap }
+.cd-logo { width: 180px; height: auto; aspect-ratio: 1000 / 759; margin-bottom: 16px }
+.cd-panel { background: #0f1f2e; color: #fff; padding: 24px 28px; min-width: 280px }
+.cd-panel h1 { font-size: 34px; color: #fff } .cd-sub { font-size: 11px; letter-spacing: 2px; color: #9fb0bf; margin-bottom: 14px !important }
+.cd-panel dl { display: grid; grid-template-columns: auto auto; gap: 8px 24px; font-size: 13px } .cd-panel dt { color: #9fb0bf; letter-spacing: 1px; font-size: 11px } .cd-panel dd { margin: 0; text-align: right; font-weight: 700 }
+.cd-hum { color: #39d27a } .cd-valid { display: inline-block; margin-top: 14px; border: 1px solid #339037; color: #6fdc9a; font-size: 11px; letter-spacing: 1.5px; padding: 6px 12px }
+.cd-rule { height: 4px; background: #339037; margin: 20px 0 }
+.cd-two { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #dde5e0 } .cd-two > div { padding: 16px 18px } .cd-two > div + div { border-left: 1px solid #dde5e0 }
+.cd-label { font-size: 11px; letter-spacing: 1.5px; color: #5b6b63 } .cd-big { font: 700 18px Jost, sans-serif; margin: 4px 0 !important }
+.cd-summary { width: 100%; margin-top: 18px; background: #0f1f2e; color: #fff } .cd-summary td { padding: 10px 16px; border-bottom: 1px solid #22364a } .cd-summary td.num { text-align: right }
+.cd-total td { font-weight: 800; font-size: 16px; background: #339037 }
+.cd-gst { border: 1px solid #dde5e0; padding: 10px 16px; font-size: 12px; display: flex; justify-content: space-between; gap: 12px }
+.cd-h { font: 700 20px Jost, sans-serif; margin: 26px 0 10px; display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid #dde5e0; padding-bottom: 6px }
+.cd-h span { color: #339037 } .cd-h small { margin-left: auto }
+.cd-table { width: 100%; border-collapse: collapse; font-size: 12px } .cd-table th { background: #0f1f2e; color: #fff; font-size: 10px; letter-spacing: .5px; text-transform: uppercase; padding: 8px 6px; text-align: right }
+.cd-table th:nth-child(-n+2) { text-align: left } .cd-table th:last-child { color: #6fdc9a }
+.cd-table td { padding: 8px 6px; border-bottom: 1px solid #e3e9e5; text-align: right; vertical-align: top; color: #10201a } .cd-table td:nth-child(-n+2) { text-align: left }
+.cd-note { background: #0f1f2e; color: #fff; padding: 10px 14px; margin: 22px 0 10px !important; font-size: 12px }
+.cd-accept { margin-top: 18px } .cd-accept h3 { background: #339037; color: #fff; padding: 10px 16px; font-size: 13px; letter-spacing: 1.5px }
+.cd-line { border-bottom: 1px solid #9aa8a0; padding: 18px 0 2px; color: #5b6b63; font-size: 12px } .cd-pair { display: grid; grid-template-columns: 2fr 1fr; gap: 12px }
+.cd-foot { display: flex; justify-content: space-between; border-top: 1px solid #dde5e0; margin-top: 28px; padding-top: 10px; font-size: 11px; color: #5b6b63 }
+@media (max-width: 700px) { .cd { padding: 20px } .cd-two { grid-template-columns: 1fr } .cd-two > div + div { border-left: 0; border-top: 1px solid #dde5e0 } .cd-table { font-size: 10px } }
+@media print { .qb-bar { display: none } main { padding: 0 } .cd { padding: 0; max-width: none } }

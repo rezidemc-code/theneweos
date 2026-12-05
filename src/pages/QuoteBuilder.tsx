@@ -1,0 +1,543 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { supabase, type Role } from '../lib/supabase'
+import { useQuery } from '../lib/useQuery'
+import { money } from '../lib/format'
+import { go } from '../lib/route'
+import {
+  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, type Doc, type Item, JOB_TYPES, key, type ListLine, priceItem, type Rates, SUNDRY_TYPES,
+} from '../lib/quoteCalc'
+import { ClientDocument } from '../components/ClientDocument'
+
+type Kind = 'quick' | 'estimate'
+interface Me { id: string; name: string }
+interface Q {
+  id?: string; quote_no?: string; kind: Kind; status: string; title: string; scope: string | null; client_id: string | null; client_division_id: string | null
+  project_id: string | null; revision: string; discipline: 'Scaffolding' | 'Ropes'; rate_profile: 'Metro' | 'Regional'; valid_days: number
+  created_by?: string | null; created_by_name?: string | null; sent_on?: string | null; created_at?: string; doc: Doc
+}
+const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
+const STATUS: Record<string, string> = { quoting: 'Draft', submitted: 'Submitted', won: 'Won', lost: 'Lost', on_hold: 'On hold' }
+
+/* ---------- small form helpers ---------- */
+function Section({ badge, title, internal, children, right }: { badge?: string; title: string; internal?: boolean; children: ReactNode; right?: ReactNode }) {
+  return (
+    <section className="card qb-section">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, justifyContent: 'space-between' }}>
+        <h3 className="qb-title">{badge && <span className="qb-badge">{badge}</span>}{internal && <span className="qb-badge qb-internal">INTERNAL</span>}{title}</h3>{right}
+      </div>
+      {children}
+    </section>
+  )
+}
+function Seg<T extends string>({ value, options, onChange, disabled, label }: { value: T; options: readonly T[]; onChange: (v: T) => void; disabled?: boolean; label: string }) {
+  return (
+    <div className="qb-seg" role="radiogroup" aria-label={label}>
+      {options.map(o => <button key={o} type="button" role="radio" aria-checked={value === o} disabled={disabled} className={value === o ? 'on' : ''} onClick={() => onChange(o)}>{o}</button>)}
+    </div>
+  )
+}
+function Num({ label, value, onChange, disabled, prefix, hint, placeholder }: { label: string; value: number | null; onChange: (v: number | null) => void; disabled?: boolean; prefix?: string; hint?: string; placeholder?: string }) {
+  return (
+    <label className="small qb-num">{label}
+      <span className="qb-affix">{prefix && <i>{prefix}</i>}
+        <input className="field num" type="number" inputMode="decimal" step="any" min={0} disabled={disabled} value={value ?? ''} placeholder={placeholder}
+          onChange={e => onChange(e.target.value === '' ? null : Number(e.target.value))} /></span>
+      {hint && <span className="muted" style={{ fontSize: 12 }}>{hint}</span>}
+    </label>
+  )
+}
+function Txt({ label, value, onChange, disabled, type = 'text', placeholder }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; type?: string; placeholder?: string }) {
+  return <label className="small">{label}<input className="field" type={type} disabled={disabled} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} /></label>
+}
+
+/* ---------- builder ---------- */
+export function QuoteBuilder({ kind, quoteNo, role, me }: { kind: Kind; quoteNo: string; role: Role | null; me: Me }) {
+  const isNew = quoteNo === 'new'
+  const editor = isEditor(role)
+  const [q, setQ] = useState<Q>({ kind, status: 'quoting', title: '', scope: null, client_id: null, client_division_id: null, project_id: null, revision: '0', discipline: 'Scaffolding', rate_profile: 'Metro', valid_days: 30, doc: blankDoc() })
+  const [loaded, setLoaded] = useState(isNew)
+  const [dirty, setDirty] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [view, setView] = useState<'edit' | 'client'>('edit')
+  const [tick, setTick] = useState(0)
+
+  const clients = useQuery<{ id: string; name: string }[]>(() => supabase.from('clients').select('id,name').order('name'))
+  const divisions = useQuery<{ id: string; client_id: string; name: string }[]>(() => supabase.from('client_divisions').select('id,client_id,name').order('name'), [tick])
+  const projects = useQuery<{ id: string; job_no: string; name: string; client_id: string; client_division_id: string | null; sites: { name: string; town: string } | null }[]>(
+    () => supabase.from('projects').select('id,job_no,name,client_id,client_division_id,sites(name,town)').order('job_no'), [tick])
+  const crew = useQuery<{ id: string; name: string; classification: string }[]>(() => supabase.from('crew').select('id,name,classification').eq('active', true).order('name'))
+  const cards = useQuery<{ id: string; client_id: string | null; is_standard: boolean; name: string }[]>(() => supabase.from('rate_cards').select('id,client_id,is_standard,name'))
+  const cardItems = useQuery<{ card_id: string; code: string | null; rate: number | null; cost: number | null }[]>(() => supabase.from('rate_card_items').select('card_id,code,rate,cost'))
+
+  useEffect(() => {
+    if (isNew) return
+    supabase.from('quotes').select('*').eq('quote_no', quoteNo).single().then(({ data, error }) => {
+      if (error || !data) { setMsg({ ok: false, text: `Quote ${quoteNo} not found.` }); return }
+      const base = blankDoc()
+      const doc = { ...base, ...(data.doc ?? {}), lists: { ...base.lists, ...(data.doc?.lists ?? {}) } }
+      if (!doc.items?.length) doc.items = [blankItem()]
+      doc.items = doc.items.map((i: Item) => ({ ...blankItem(), ...i }))
+      setQ({ ...data, doc }); setLoaded(true)
+    })
+  }, [quoteNo, isNew])
+
+  const card = useMemo(() => {
+    const all = cards.data ?? []
+    return all.find(c => c.client_id && c.client_id === q.client_id) ?? all.find(c => c.is_standard)
+  }, [cards.data, q.client_id])
+  const rates: Rates = useMemo(() => {
+    const out: Rates = {}
+    for (const i of cardItems.data ?? []) if (i.card_id === card?.id && i.code) out[i.code] = { rate: i.rate == null ? null : Number(i.rate), cost: i.cost == null ? null : Number(i.cost) }
+    return out
+  }, [cardItems.data, card?.id])
+
+  const mine = isNew || q.created_by === me.id
+  const locked = !(editor || (role === 'supervisor' && kind === 'quick' && mine && ['quoting', 'submitted'].includes(q.status)))
+  const project = (projects.data ?? []).find(p => p.id === q.project_id)
+  const needProject = !q.project_id
+
+  const set = (p: Partial<Q>) => { setQ(x => ({ ...x, ...p })); setDirty(true) }
+  const setDoc = (p: Partial<Doc>) => { setQ(x => ({ ...x, doc: { ...x.doc, ...p } })); setDirty(true) }
+  const setItem = (k: string, p: Partial<Item>) => setDoc({ items: q.doc.items.map(i => (i.key === k ? { ...i, ...p } : i)) })
+
+  const priced = q.doc.items.map(i => priceItem(i, kind, rates))
+  const sundriesTotal = q.doc.sundries.reduce((a, s) => a + (s.amount ?? 0), 0)
+  const sum = (f: (p: typeof priced[number]) => number) => priced.reduce((a, p) => a + f(p), 0)
+  const totals = {
+    labour: sum(p => p.labour), hire: sum(p => p.hire), ply: sum(p => p.ply), containment: sum(p => p.containment), transport: sum(p => p.transport),
+    design: sum(p => p.design), sundries: sum(p => (kind === 'quick' ? p.sundries : 0)) + sum(p => p.other) + sundriesTotal,
+    area: sum(p => p.area), weekly: sum(p => p.weekly), mh: sum(p => p.mh),
+  }
+  const total = sum(p => p.total) + sundriesTotal
+  const missing = [...new Set(priced.flatMap(p => p.missing))]
+  const crewInfo = crewCalc(q.doc.crew, rates)
+
+  const save = async (status?: string) => {
+    if (!q.client_id) return setMsg({ ok: false, text: 'Choose the client first.' })
+    if (!q.project_id) return setMsg({ ok: false, text: 'This quote needs a project. Pick one or create it first.' })
+    if (!q.title.trim()) return setMsg({ ok: false, text: 'Give the quote a short title (main works).' })
+    setBusy(true); setMsg(null)
+    const body = {
+      kind, client_id: q.client_id, client_division_id: q.client_division_id, project_id: q.project_id, title: q.title.trim(), scope: q.scope,
+      revision: q.revision, discipline: q.discipline, rate_profile: q.rate_profile, valid_days: q.valid_days, doc: q.doc, rate_card_id: card?.id ?? null,
+      total: Math.round(total * 100) / 100, status: status ?? q.status, updated_at: new Date().toISOString(),
+      ...(status === 'submitted' && !q.sent_on ? { sent_on: new Date().toISOString().slice(0, 10) } : {}),
+      ...(isNew ? { created_by_name: me.name } : {}),
+    }
+    const res = isNew ? await supabase.from('quotes').insert(body).select('*').single() : await supabase.from('quotes').update(body).eq('id', q.id!).select('*').single()
+    setBusy(false)
+    if (res.error || !res.data) return setMsg({ ok: false, text: res.error?.message ?? 'Could not save.' })
+    setQ(x => ({ ...x, ...res.data, doc: x.doc })); setDirty(false)
+    setMsg({ ok: true, text: status === 'submitted' ? `Submitted ${res.data.quote_no} for approval.` : `Saved ${res.data.quote_no}.` })
+    if (isNew) go(`quotes/${kind}/${res.data.quote_no}`)
+  }
+
+  if (!loaded) return <p className="muted">{msg?.text ?? 'Loading…'}</p>
+  const clientName = (clients.data ?? []).find(c => c.id === q.client_id)?.name ?? ''
+  if (view === 'client') return (
+    <ClientDocument kind={kind} q={{ ...q, quote_no: q.quote_no ?? 'Draft' }} clientName={clientName} project={project} preparer={q.created_by_name ?? me.name}
+      priced={priced} total={total} onBack={() => setView('edit')} />
+  )
+
+  const clientDivs = (divisions.data ?? []).filter(d => d.client_id === q.client_id)
+  const clientProjects = (projects.data ?? []).filter(p => p.client_id === q.client_id)
+
+  return (
+    <div className="qb">
+      <div className="head">
+        <div>
+          <a href={`#/quotes/${kind}`} className="muted small">← {kind === 'quick' ? 'Quick quotes' : 'Estimates'}</a>
+          <h2 style={{ marginTop: 6 }}>{kind === 'quick' ? 'Quick Quote' : 'Estimation, quote builder'} <span className="muted num">{q.quote_no ?? 'New'}</span></h2>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {!isNew && <span className="pill">{STATUS[q.status] ?? q.status} · Rev {q.revision}</span>}
+          {dirty && <span className="pill">Unsaved changes</span>}
+        </div>
+      </div>
+      {msg && <div className={`card ${msg.ok ? 't-ok' : 't-bad'}`} role="status" style={{ marginBottom: 12 }}>{msg.ok ? '✓' : '✕'} {msg.text}</div>}
+      {missing.length > 0 && <div className="card t-warn" style={{ marginBottom: 12 }}>! {missing.length} rate{missing.length === 1 ? '' : 's'} not set on the {card?.name ?? 'rates card'}: {missing.join(', ')}. Those parts price at $0. <a href="#/quotes/rates"><u>Open the rates card</u></a>. Office only, not on the client document.</div>}
+
+      {/* COVER: JOB DETAILS */}
+      <Section badge="COVER" title="JOB DETAILS">
+        <div className="qb-grid">
+          <div><p className="small">Discipline</p><Seg label="Discipline" value={q.discipline} options={['Scaffolding', 'Ropes'] as const} disabled={locked} onChange={v => set({ discipline: v })} /></div>
+          <label className="small">Supervisor
+            <select className="field" disabled={locked} value={q.doc.supervisor} onChange={e => setDoc({ supervisor: e.target.value })}>
+              <option value="">Select…</option>{(crew.data ?? []).filter(c => /supervisor|leading/i.test(c.classification)).concat((crew.data ?? []).filter(c => !/supervisor|leading/i.test(c.classification))).map(c => <option key={c.id} value={c.name}>{c.name} · {c.classification}</option>)}
+            </select></label>
+          <div><p className="small">Rate profile, drives labour rates</p><Seg label="Rate profile" value={q.rate_profile} options={['Metro', 'Regional'] as const} disabled={locked} onChange={v => set({ rate_profile: v })} />
+            <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>Pricing from {card?.name ?? 'the rates card'}. Edit it under Rates Card.</p></div>
+          <div className="small">Quote no.<div className="field num" style={{ display: 'flex', alignItems: 'center', opacity: .8 }}>{q.quote_no ?? 'Auto-numbered when saved'}</div></div>
+        </div>
+
+        <div className="qb-grid" style={{ marginTop: 12 }}>
+          <label className="small">Client / company
+            <select className="field" disabled={locked} value={q.client_id ?? ''} onChange={e => set({ client_id: e.target.value || null, client_division_id: null, project_id: null })}>
+              <option value="">Choose client</option>{(clients.data ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></label>
+          <label className="small">Division
+            <select className="field" disabled={locked || !q.client_id} value={q.client_division_id ?? ''} onChange={e => set({ client_division_id: e.target.value || null })}>
+              <option value="">No division</option>{clientDivs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select></label>
+          <label className="small">Project
+            <select className="field" disabled={locked || !q.client_id} value={q.project_id ?? ''} onChange={e => {
+              const p = clientProjects.find(x => x.id === e.target.value)
+              set({ project_id: e.target.value || null, client_division_id: p?.client_division_id ?? q.client_division_id, title: q.title || p?.name || '' })
+              if (p?.sites) setDoc({ site: q.doc.site || `${p.sites.name}, ${p.sites.town}` })
+            }}>
+              <option value="">{clientProjects.length ? 'Choose project' : 'No projects yet'}</option>{clientProjects.map(p => <option key={p.id} value={p.id}>{p.job_no} {p.name}</option>)}
+            </select></label>
+        </div>
+
+        {q.client_id && needProject && !locked && (
+          <NewProject clientId={q.client_id} divisions={clientDivs} existingJobNos={(projects.data ?? []).map(p => p.job_no)}
+            onCreated={p => { setTick(t => t + 1); set({ project_id: p.id, client_division_id: p.client_division_id, title: q.title || p.name }) }} />
+        )}
+
+        {!needProject && (
+          <>
+            <div className="qb-grid" style={{ marginTop: 12 }}>
+              <Txt label="Main works (quote title)" value={q.title} disabled={locked} onChange={v => set({ title: v })} placeholder="For example: Royal Perth facade" />
+              <Txt label="Site" value={q.doc.site} disabled={locked} onChange={v => setDoc({ site: v })} />
+              <Txt label="Contact name" value={q.doc.contact_name} disabled={locked} onChange={v => setDoc({ contact_name: v })} />
+              <Txt label="Contact phone" type="tel" value={q.doc.contact_phone} disabled={locked} onChange={v => setDoc({ contact_phone: v })} />
+              <Txt label="Contact email" type="email" value={q.doc.contact_email} disabled={locked} onChange={v => setDoc({ contact_email: v })} />
+              <Num label="Valid for (days)" value={q.valid_days} disabled={locked} onChange={v => set({ valid_days: v ?? 30 })} />
+            </div>
+            <label className="small" style={{ display: 'block', marginTop: 12 }}>Access notes / description
+              <textarea className="field" rows={3} disabled={locked} value={q.doc.access_notes} onChange={e => setDoc({ access_notes: e.target.value })} /></label>
+            <label className="qb-check"><input type="checkbox" disabled={locked} checked={q.doc.show_notes} onChange={e => setDoc({ show_notes: e.target.checked })} /> Show these notes on the client quote</label>
+          </>
+        )}
+      </Section>
+
+      {needProject ? (
+        <div className="card muted" style={{ textAlign: 'center', padding: 28 }}>{q.client_id ? 'Pick or create the project above to start pricing.' : 'Choose the client to start.'}</div>
+      ) : (
+        <>
+          {/* INTERNAL: CREW ON SITE */}
+          <Section internal title={`CREW ON SITE · ${crewInfo.people} TOTAL`}>
+            <p className="muted small" style={{ marginBottom: 10 }}>Sets how the labour splits across roles. Labour hours are shared equally per crew member.</p>
+            <div className="qb-crew">
+              {CREW_ROLES.map(r => (
+                <div key={r} className="qb-stepper"><span>{r}</span>
+                  <span><button type="button" disabled={locked || !q.doc.crew[r]} onClick={() => setDoc({ crew: { ...q.doc.crew, [r]: Math.max(0, (q.doc.crew[r] ?? 0) - 1) } })} aria-label={`Fewer ${r}`}>−</button>
+                    <b className="num">{q.doc.crew[r] ?? 0}</b>
+                    <button type="button" disabled={locked} onClick={() => setDoc({ crew: { ...q.doc.crew, [r]: (q.doc.crew[r] ?? 0) + 1 } })} aria-label={`More ${r}`}>+</button></span>
+                </div>
+              ))}
+            </div>
+            {editor && (
+              <div style={{ marginTop: 14, overflowX: 'auto' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><h3>Rate calculator</h3>
+                  <span className="pill num">avg charge-out {crewInfo.sell != null ? `${money(crewInfo.sell)}/hr` : '-'}</span></div>
+                <table className="small" style={{ marginTop: 6 }}>
+                  <thead><tr><th>Role</th><th>Crew</th><th>Cost/hr</th><th>Sell/hr</th><th>Margin</th></tr></thead>
+                  <tbody>{crewInfo.rows.map(r => (
+                    <tr key={r.role}><td>{r.role}</td><td className="num">{r.n}</td><td className="num">{r.cost == null ? <span className="t-warn">! not set</span> : money(r.cost)}</td>
+                      <td className="num">{r.sell == null ? <span className="t-warn">! not set</span> : money(r.sell)}</td><td className="num">{r.margin == null ? '-' : `${Math.round(r.margin * 100)}%`}</td></tr>))}</tbody>
+                </table>
+                <p className="small" style={{ marginTop: 6 }}>Blended cost {crewInfo.cost != null ? `${money(crewInfo.cost)}/hr` : '-'} · Margin {crewInfo.margin != null ? `${Math.round(crewInfo.margin * 100)}%` : '-'} · Markup {crewInfo.markup ? `${crewInfo.markup.toFixed(2)}×` : '-'}</p>
+              </div>
+            )}
+          </Section>
+
+          {kind === 'estimate' && (
+            <Section title="ESTIMATE WORKFLOW">
+              <div className="grid g3">
+                <div><div className="kpi num">{totals.area.toFixed(1)} m²</div><p className="muted small">SqM worksheet</p></div>
+                <div><div className="kpi num">{money(total)}</div><p className="muted small">Worksheet value</p></div>
+                <div><div className="kpi num">{money(totals.weekly)}/wk</div><p className="muted small">Weekly hire</p></div>
+              </div>
+            </Section>
+          )}
+
+          {/* 01 SCAFFOLD ITEMS */}
+          <Section badge="01" title={`SCAFFOLD ITEMS${kind === 'estimate' ? ` · ${totals.area.toFixed(1)} m² total` : ''}`}>
+            {q.doc.items.map((it, i) => (
+              <ItemCard key={it.key} n={i + 1} it={it} kind={kind} p={priced[i]} locked={locked} editor={editor}
+                onChange={p => setItem(it.key, p)} onRemove={q.doc.items.length > 1 ? () => setDoc({ items: q.doc.items.filter(x => x.key !== it.key) }) : undefined}
+                onCopy={() => setDoc({ items: [...q.doc.items.slice(0, i + 1), { ...it, key: key(), other: it.other.map(o => ({ ...o, key: key() })) }, ...q.doc.items.slice(i + 1)] })} />
+            ))}
+            {!locked && <button type="button" className="btn" onClick={() => setDoc({ items: [...q.doc.items, blankItem()] })}>+ Add scaffold item</button>}
+          </Section>
+
+          {/* OTHER SUNDRIES */}
+          <Section title="OTHER SUNDRIES">
+            <p className="muted small" style={{ marginBottom: 8 }}>Optional extras: permits, cleaning, standby. Pick a type, enter the amount. Each adds to the quote total.</p>
+            {q.doc.sundries.map(s => (
+              <div key={s.key} className="qb-row">
+                <select className="field" disabled={locked} value={s.label} onChange={e => setDoc({ sundries: q.doc.sundries.map(x => (x.key === s.key ? { ...x, label: e.target.value } : x)) })} aria-label="Sundry type">
+                  {SUNDRY_TYPES.concat(SUNDRY_TYPES.includes(s.label) ? [] : [s.label]).map(t => <option key={t}>{t}</option>)}</select>
+                <Num label="" prefix="$" value={s.amount} disabled={locked} onChange={v => setDoc({ sundries: q.doc.sundries.map(x => (x.key === s.key ? { ...x, amount: v } : x)) })} />
+                {!locked && <button type="button" className="btn" onClick={() => setDoc({ sundries: q.doc.sundries.filter(x => x.key !== s.key) })} aria-label="Remove sundry">✕</button>}
+              </div>
+            ))}
+            {!locked && <button type="button" className="btn" onClick={() => setDoc({ sundries: [...q.doc.sundries, { key: key(), label: 'Permits', amount: null }] })}>+ Add sundry</button>}
+          </Section>
+
+          {/* 02 · 03 INCLUSIONS, EXCLUSIONS & CLARIFICATIONS */}
+          <ListsSection doc={q.doc} profile={q.rate_profile} locked={locked} editor={editor} onChange={lists => setDoc({ lists })} />
+
+          {/* INTERNAL: ESTIMATE BREAKDOWN */}
+          {editor && (
+            <Section internal title="ESTIMATE BREAKDOWN">
+              <div className="list small">
+                <div><span>Labour (erect and dismantle){totals.mh ? <span className="muted"> · {totals.mh.toFixed(1)} MH</span> : null}</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.labour)}</b></div>
+                <div><span>Hire (weekly rate × duration)</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.hire)}</b></div>
+                <div><span>Ply</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.ply)}</b></div>
+                <div><span>Containment</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.containment)}</b></div>
+                <div><span>Transport</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.transport)}</b></div>
+                <div><span>Design and engineering</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.design)}</b></div>
+                <div><span>Sundries and other</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.sundries)}</b></div>
+                <div><b>Total (ex GST)</b><b className="num" style={{ marginLeft: 'auto' }}>{money(total)}</b></div>
+              </div>
+            </Section>
+          )}
+
+          {editor && !isNew && (
+            <Section title="STATUS">
+              <div className="chips">
+                {q.status !== 'submitted' && <button type="button" className="chip" disabled={busy} onClick={() => save('submitted')}>Mark submitted</button>}
+                {q.status !== 'won' && <button type="button" className="chip" disabled={busy} onClick={() => save('won')}>✓ Won</button>}
+                {q.status !== 'lost' && <button type="button" className="chip" disabled={busy} onClick={() => save('lost')}>✕ Lost</button>}
+                <button type="button" className="chip" disabled={busy} onClick={() => set({ revision: String((parseFloat(q.revision) || 0) + 1) })}>New revision</button>
+                {kind === 'quick' && <button type="button" className="chip" disabled={busy} onClick={async () => {
+                  const r = await supabase.from('quotes').update({ kind: 'estimate' }).eq('id', q.id!)
+                  if (r.error) setMsg({ ok: false, text: r.error.message }); else go(`quotes/estimate/${q.quote_no}`)
+                }}>Turn into estimate</button>}
+              </div>
+            </Section>
+          )}
+        </>
+      )}
+
+      {/* sticky total bar */}
+      <div className="qb-bar">
+        <div><p className="muted" style={{ fontSize: 12 }}>TOTAL EX GST</p><div className="num" style={{ font: '700 24px Jost, sans-serif' }}>{money(total)}</div></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn" disabled={needProject} onClick={() => setView('client')}>Client view</button>
+          {!locked && (kind === 'quick' && (isNew || q.status === 'quoting')
+            ? <><button type="button" className="btn" disabled={busy || needProject} onClick={() => save('quoting')}>Save</button>
+              <button type="button" className="btn primary" disabled={busy || needProject} onClick={() => save('submitted')}>Submit</button></>
+            : <button type="button" className="btn primary" disabled={busy || needProject || (!dirty && !isNew)} onClick={() => save()}>{busy ? 'Saving…' : 'Save'}</button>)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- create project prompt ---------- */
+function NewProject({ clientId, divisions, existingJobNos, onCreated }: {
+  clientId: string; divisions: { id: string; name: string }[]; existingJobNos: string[]
+  onCreated: (p: { id: string; name: string; client_division_id: string | null }) => void
+}) {
+  const next = String(Math.max(0, ...existingJobNos.map(j => parseInt(j, 10)).filter(n => !isNaN(n))) + 1)
+  const [name, setName] = useState('')
+  const [jobNo, setJobNo] = useState(next)
+  const [div, setDiv] = useState(divisions[0]?.id ?? '')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setJobNo(next), [next])
+  const create = async () => {
+    setBusy(true); setErr(null)
+    const r = await supabase.from('projects').insert({ job_no: jobNo.trim(), name: name.trim(), client_id: clientId, client_division_id: div || null, status: 'lead' })
+      .select('id,name,client_division_id').single()
+    setBusy(false)
+    if (r.error || !r.data) setErr(r.error?.code === '23505' ? `Job ${jobNo} already exists. Use another number.` : r.error?.message ?? 'Could not create the project.')
+    else onCreated(r.data)
+  }
+  return (
+    <div className="card" style={{ marginTop: 14, borderColor: 'var(--warn)' }}>
+      <h3 className="t-warn">! No project yet. Create the project first</h3>
+      <p className="muted small" style={{ margin: '4px 0 10px' }}>Every quote hangs off a project. It is created as a lead and moves on when the quote is won.</p>
+      <div className="qb-grid">
+        <Txt label="Project name" value={name} onChange={setName} placeholder="For example: Piazza refurbishment" />
+        <Txt label="Job no." value={jobNo} onChange={setJobNo} />
+        <label className="small">Division
+          <select className="field" value={div} onChange={e => setDiv(e.target.value)}><option value="">No division</option>{divisions.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      </div>
+      {err && <p className="small t-bad" role="alert" style={{ marginTop: 8 }}>✕ {err}</p>}
+      <button type="button" className="btn primary" style={{ marginTop: 10 }} disabled={busy || !name.trim() || !jobNo.trim()} onClick={create}>Create project and continue</button>
+    </div>
+  )
+}
+
+/* ---------- scaffold item ---------- */
+function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }: {
+  n: number; it: Item; kind: Kind; p: ReturnType<typeof priceItem>; locked: boolean; editor: boolean
+  onChange: (p: Partial<Item>) => void; onRemove?: () => void; onCopy: () => void
+}) {
+  const [open, setOpen] = useState(true)
+  return (
+    <div className="qb-item">
+      <div className="qb-item-head">
+        <span className="qb-n num">{n}</span>
+        {kind === 'quick' && <span className="qb-badge">FIXED PRICE</span>}
+        <b style={{ flex: 1 }}>{it.description || it.job_type || 'New item'}</b>
+        <b className="num">{money(p.total)}</b>
+        <button type="button" className="btn" style={{ minHeight: 40 }} onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Edit'}</button>
+      </div>
+      {open && (
+        <>
+          {kind === 'quick' && <p className="muted small" style={{ marginBottom: 8 }}>Exact figures for this item. Edit any amount and the item total updates.</p>}
+          <div className="qb-grid">
+            <Num label="How many?" value={it.qty} disabled={locked} onChange={v => onChange({ qty: v ?? 1 })} />
+            <label className="small">Job type
+              <select className="field" disabled={locked} value={it.job_type} onChange={e => onChange({ job_type: e.target.value })}>
+                <option value="">Select job type…</option>{JOB_TYPES.map(j => <option key={j}>{j}</option>)}</select></label>
+            <Txt label="Description (prints on the quote)" value={it.description} disabled={locked} onChange={v => onChange({ description: v })} placeholder="For example: North facade, L1 to L4" />
+            <div><p className="small">Shift</p><Seg label="Shift" value={it.shift} options={['Day', 'Night'] as const} disabled={locked} onChange={v => onChange({ shift: v })} /></div>
+          </div>
+
+          {kind === 'quick' ? (
+            <>
+              <div className="qb-grid" style={{ marginTop: 10 }}>
+                <Num label="Hire wks" value={it.hire_wks} disabled={locked} onChange={v => onChange({ hire_wks: v })} />
+                <Num label="Install $" prefix="$" value={it.install} disabled={locked} onChange={v => onChange({ install: v })} />
+                <Num label="Total hire $" prefix="$" value={it.total_hire} disabled={locked} onChange={v => onChange({ total_hire: v })} />
+                <Num label="Dismantle $" prefix="$" value={it.dismantle} disabled={locked} onChange={v => onChange({ dismantle: v })} />
+                <Num label="Design $" prefix="$" value={it.design} disabled={locked} onChange={v => onChange({ design: v })} />
+                <Num label="Engineering cert $" prefix="$" value={it.eng_cert} disabled={locked} onChange={v => onChange({ eng_cert: v })} />
+                <Num label="Transport $" prefix="$" value={it.transport} disabled={locked} onChange={v => onChange({ transport: v })} />
+                <Num label="Sundries $" prefix="$" value={it.sundries} disabled={locked} onChange={v => onChange({ sundries: v })} />
+                <Num label="Ply $" prefix="$" value={it.ply} disabled={locked} onChange={v => onChange({ ply: v })} />
+              </div>
+              <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Transport is trucks and cartage. Sundries is mesh, shadecloth and the like. Ply has its own box.</p>
+            </>
+          ) : (
+            <>
+              <div className="qb-grid" style={{ marginTop: 10 }}>
+                <Num label="Length m" value={it.length} disabled={locked} onChange={v => onChange({ length: v })} />
+                <Num label="Height m" value={it.height} disabled={locked} onChange={v => onChange({ height: v })} />
+                <Num label="Width m" value={it.width} disabled={locked} onChange={v => onChange({ width: v })} />
+                <Num label="Hire wks" value={it.hire_wks} disabled={locked} onChange={v => onChange({ hire_wks: v })} />
+              </div>
+              <div className="qb-grid" style={{ marginTop: 10 }}>
+                <div><p className="small">Hire priced by</p><Seg label="Hire priced by" value={it.hire_by} options={['Area', 'Tonnage'] as const} disabled={locked} onChange={v => onChange({ hire_by: v })} /></div>
+                {it.hire_by === 'Tonnage' && <>
+                  <Num label="Tonnes on hire" value={it.tonnes} disabled={locked} onChange={v => onChange({ tonnes: v })} />
+                  <Num label="Rate $/tonne/wk" prefix="$" value={it.tonne_rate} disabled={locked} onChange={v => onChange({ tonne_rate: v })} placeholder="Rates card" />
+                </>}
+              </div>
+              <div className="qb-grid" style={{ marginTop: 10 }}>
+                <label className="small">Containment
+                  <select className="field" disabled={locked} value={it.containment} onChange={e => onChange({ containment: e.target.value })}>{CONTAINMENT.map(c => <option key={c}>{c}</option>)}</select></label>
+                {it.containment !== 'None' && <Num label="Cont. m²" value={it.cont_m2} disabled={locked} onChange={v => onChange({ cont_m2: v })} />}
+                <Num label="Ply sheets" value={it.ply_sheets} disabled={locked} onChange={v => onChange({ ply_sheets: v })} />
+                <Num label="3t trucks" value={it.trucks_3t} disabled={locked} onChange={v => onChange({ trucks_3t: v })} />
+                <Num label="10t trucks" value={it.trucks_10t} disabled={locked} onChange={v => onChange({ trucks_10t: v })} />
+              </div>
+              <label className="qb-check"><input type="checkbox" disabled={locked} checked={it.design_eng} onChange={e => onChange({ design_eng: e.target.checked })} /> Design and engineering</label>
+              {it.design_eng && (
+                <div className="qb-grid">
+                  <Num label="Scaffold design $" prefix="$" value={it.design} disabled={locked} onChange={v => onChange({ design: v })} placeholder="Rates card" />
+                  <Num label="Engineering cert $" prefix="$" value={it.eng_cert} disabled={locked} onChange={v => onChange({ eng_cert: v })} placeholder="Rates card" />
+                </div>
+              )}
+              <details className="qb-details" open={!!(it.erect_mh || it.dismantle_mh)}>
+                <summary>Man-hours (optional)</summary>
+                <div className="qb-grid">
+                  <Num label="Erect MH" value={it.erect_mh} disabled={locked} onChange={v => onChange({ erect_mh: v })} />
+                  <Num label="Dismantle MH" value={it.dismantle_mh} disabled={locked} onChange={v => onChange({ dismantle_mh: v })} />
+                  <Num label="Rate $/hr" prefix="$" value={it.mh_rate} disabled={locked} onChange={v => onChange({ mh_rate: v })} placeholder="Rates card" />
+                </div>
+                <div style={{ marginTop: 8 }}><Seg label="Man-hours labour" value={it.mh_mode} options={['Greater of', 'Add to m²', 'Replace m²'] as const} disabled={locked} onChange={v => onChange({ mh_mode: v })} /></div>
+                <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>{it.mh_mode === 'Greater of' ? 'Uses the greater of the man-hour labour (hours × rate) and the m² labour.' : it.mh_mode === 'Add to m²' ? 'Adds man-hour labour on top of the m² labour.' : 'Man-hour labour replaces the m² labour for this item.'}</p>
+                {!(it.erect_mh || it.dismantle_mh) && <Num label="Erect share of labour %" value={it.erect_share} disabled={locked} onChange={v => onChange({ erect_share: v ?? 50 })} hint="Splits labour into install and dismantle on the client schedule when no man-hours are entered." />}
+              </details>
+              {editor && (
+                <details className="qb-details">
+                  <summary>Adjust rates (optional) · {[it.adj_labour_m2, it.adj_3t, it.adj_10t, it.adj_ply].some(v => v != null) ? 'modified' : 'standard'}</summary>
+                  <p className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Leave blank to use the rates card. A value here overrides it for this item only.</p>
+                  <div className="qb-grid">
+                    <Num label="Labour $ per m²" prefix="$" value={it.adj_labour_m2} onChange={v => onChange({ adj_labour_m2: v })} />
+                    <Num label="3t truck $" prefix="$" value={it.adj_3t} onChange={v => onChange({ adj_3t: v })} />
+                    <Num label="10t truck $" prefix="$" value={it.adj_10t} onChange={v => onChange({ adj_10t: v })} />
+                    <Num label="Ply $/sheet" prefix="$" value={it.adj_ply} onChange={v => onChange({ adj_ply: v })} />
+                  </div>
+                </details>
+              )}
+            </>
+          )}
+
+          <div style={{ marginTop: 10 }}>
+            <p className="small">Other costs</p>
+            {it.other.map(o => (
+              <div key={o.key} className="qb-row">
+                <input className="field" disabled={locked} value={o.label} placeholder="For example: EWP" onChange={e => onChange({ other: it.other.map(x => (x.key === o.key ? { ...x, label: e.target.value } : x)) })} aria-label="Other cost" />
+                <Num label="" prefix="$" value={o.amount} disabled={locked} onChange={v => onChange({ other: it.other.map(x => (x.key === o.key ? { ...x, amount: v } : x)) })} />
+                {!locked && <button type="button" className="btn" onClick={() => onChange({ other: it.other.filter(x => x.key !== o.key) })} aria-label="Remove cost">✕</button>}
+              </div>
+            ))}
+            {!locked && <button type="button" className="chip" onClick={() => onChange({ other: [...it.other, { key: key(), label: '', amount: null }] })}>+ Add</button>}
+          </div>
+
+          {kind === 'quick' && <div className="qb-grid" style={{ marginTop: 10 }}>
+            <Num label="Weekly hire thereafter $/wk" prefix="$" value={it.weekly_after} disabled={locked} onChange={v => onChange({ weekly_after: v })}
+              hint={`Ongoing weekly rate once the ${it.hire_wks ?? 0}-week hire ends. Blank = ${money(p.weekly)}/wk (total hire ÷ weeks).`} /></div>}
+
+          <div className="qb-item-foot small">
+            {kind === 'estimate' && <span className="muted">Labour {money(p.labour)}{p.mh ? ` · ${p.mh.toFixed(1)} MH` : ''} · {p.area.toFixed(1)} m² face area</span>}
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+              {!locked && <button type="button" className="chip" onClick={onCopy}>Copy item</button>}
+              {!locked && onRemove && <button type="button" className="chip" onClick={onRemove}>Remove</button>}
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/* ---------- inclusions / exclusions / clarifications ---------- */
+function ListsSection({ doc, profile, locked, editor, onChange }: { doc: Doc; profile: string; locked: boolean; editor: boolean; onChange: (l: Doc['lists']) => void }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const lists = doc.lists
+  const names: [keyof Doc['lists'], string, string][] = [['inclusions', 'Inclusions', 'var(--ok)'], ['exclusions', 'Exclusions', 'var(--bad)'], ['clarifications', 'Clarifications', 'var(--muted)']]
+  const upd = (k: keyof Doc['lists'], l: ListLine[]) => onChange({ ...lists, [k]: l })
+  const load = async () => {
+    const r = await supabase.from('quote_defaults').select('value').eq('key', `lists:${profile}`).maybeSingle()
+    if (r.data?.value) { onChange(r.data.value as Doc['lists']); setNote(`Loaded the ${profile} default.`) } else setNote(`No ${profile} default saved yet.`)
+  }
+  const saveDefault = async () => {
+    const r = await supabase.from('quote_defaults').upsert({ key: `lists:${profile}`, value: lists, updated_at: new Date().toISOString() })
+    setNote(r.error ? r.error.message : `Saved as the ${profile} default.`)
+  }
+  return (
+    <Section badge="02 · 03" title="INCLUSIONS, EXCLUSIONS & CLARIFICATIONS">
+      <div className="qb-preset">
+        <span><b>{profile}</b> scope preset</span>
+        <span style={{ display: 'flex', gap: 8 }}>
+          {!locked && <button type="button" className="btn" onClick={load}>Load {profile} default</button>}
+          {editor && <button type="button" className="btn primary" onClick={saveDefault}>Save as {profile} default</button>}
+        </span>
+      </div>
+      {note && <p className="small muted" role="status" style={{ marginTop: 6 }}>{note}</p>}
+      <p className="muted small" style={{ margin: '8px 0' }}>Open each list to tick what applies, edit the wording, or add your own lines. Only ticked lines show on the quote.</p>
+      {names.map(([k, label, color]) => (
+        <div key={k} className="qb-list">
+          <button type="button" className="qb-list-head" onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k}>
+            <span style={{ color }} aria-hidden="true">●</span><b style={{ flex: 1, textAlign: 'left' }}>{label}</b>
+            <span className="pill num">{lists[k].filter(l => l.on).length} OF {lists[k].length}</span><span aria-hidden="true">{open === k ? '▾' : '›'}</span>
+          </button>
+          {open === k && (
+            <div style={{ padding: '6px 12px 12px' }}>
+              {lists[k].map(l => (
+                <div key={l.key} className="qb-row">
+                  <input type="checkbox" disabled={locked} checked={l.on} onChange={e => upd(k, lists[k].map(x => (x.key === l.key ? { ...x, on: e.target.checked } : x)))} aria-label="Show on quote" style={{ width: 22, height: 22 }} />
+                  <input className="field" disabled={locked} value={l.text} onChange={e => upd(k, lists[k].map(x => (x.key === l.key ? { ...x, text: e.target.value } : x)))} aria-label={`${label} line`} />
+                  {!locked && <button type="button" className="btn" onClick={() => upd(k, lists[k].filter(x => x.key !== l.key))} aria-label="Remove line">✕</button>}
+                </div>
+              ))}
+              {lists[k].length === 0 && <p className="muted small">No lines yet.</p>}
+              {!locked && <button type="button" className="chip" onClick={() => upd(k, [...lists[k], { key: key(), text: '', on: true }])}>+ Add line</button>}
+            </div>
+          )}
+        </div>
+      ))}
+    </Section>
+  )
+}
