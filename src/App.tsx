@@ -43,7 +43,7 @@ export default function App() {
     case 'projects': body = <Projects role={profile.role} />; break
     case 'project': body = <ProjectPage jobNo={decodeURIComponent(arg ?? '')} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'tags': body = <Tags />; break
-    case 'tag': body = <TagPage tagNo={decodeURIComponent(arg ?? '')} />; break
+    case 'tag': body = <TagPage tagNo={decodeURIComponent(arg ?? '')} action={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'hse': body = <Placeholder title="HSE" blurb="Prestarts, Take 5s, hazards, incidents and corrective actions." />; break
     case 'quotes': body = <QuotesPage tab={arg} arg={rest[0]} projectId={rest[1]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'yard': body = <Placeholder title="Yard" blurb="Stock, material requests, picking, dispatch, the weekly planner and the crew register." />; break

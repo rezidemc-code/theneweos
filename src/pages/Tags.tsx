@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { supabase, type Tag, type TagStatus } from '../lib/supabase'
+import { supabase, type Role, type Tag, type TagStatus } from '../lib/supabase'
+import { TagAction, PhotoLinks, canAct, type Action } from '../components/TagActions'
 import { useQuery } from '../lib/useQuery'
 import { day, daysUntil, TAG_STATUS } from '../lib/format'
 import { go } from '../lib/route'
@@ -50,11 +51,17 @@ export function Tags() {
   )
 }
 
-export function TagPage({ tagNo }: { tagNo: string }) {
-  const t = useQuery<Tag>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').eq('tag_no', tagNo).single(), [tagNo])
-  const insp = useQuery<{ id: string; inspection_type: string; result: string; notes: string | null; inspector_name: string | null; inspected_at: string }[]>(
-    () => t.data ? supabase.from('inspections').select('*').eq('tag_id', t.data.id).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id])
-  if (t.loading) return <main><p className="muted">Loading…</p></main>
+interface Check { id: string; kind: 'dismantle' | 'out_of_service'; outcome: string | null; by_name: string | null; created_at: string; answers: Record<string, unknown> & { photos?: string[] } }
+const ACTIONS: [Action, string, string][] = [['reinspect', '↻ Re-inspect', ''], ['dismantle', '▼ Dismantle', ''], ['out-of-service', '✕ Out of service', 't-bad']]
+
+export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: string; role: Role | null; me: { id: string; name: string } }) {
+  const [tick, setTick] = useState(0)
+  const t = useQuery<Tag>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').eq('tag_no', tagNo).single(), [tagNo, tick])
+  const insp = useQuery<{ id: string; inspection_type: string; result: string; notes: string | null; inspector_name: string | null; inspected_at: string; answers: { photos?: string[] } | null }[]>(
+    () => t.data ? supabase.from('inspections').select('*').eq('tag_id', t.data.id).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id, tick])
+  const checks = useQuery<Check[]>(() => t.data ? supabase.from('tag_checklists').select('*').eq('tag_id', t.data.id).order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id, tick])
+  const act = ACTIONS.find(a => a[0] === action)?.[0]
+  if (t.loading && !t.data) return <main><p className="muted">Loading…</p></main>
   if (!t.data) return <main><div className="card">Tag {tagNo} not found. <a href="#/tags">Back to tags</a></div></main>
   const tag = t.data
   const publicUrl = `${location.origin}${location.pathname}#/t/${tag.tag_no}`
@@ -65,6 +72,12 @@ export function TagPage({ tagNo }: { tagNo: string }) {
         <div><p className="muted small num">{tag.projects?.job_no} {tag.projects?.name}</p><h1 className="num">{tag.tag_no}</h1></div>
         <TagStatusBadge s={tag.status} />
       </div>
+      {canAct(role) && !act && tag.status !== 'dismantled' && (
+        <div className="chips" style={{ marginBottom: 16 }}>
+          {ACTIONS.map(([k, l, c]) => <a key={k} className={`btn ${c}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }} href={`#/tag/${tag.tag_no}/${k}`}>{l}</a>)}
+        </div>
+      )}
+      {act && canAct(role) && <TagAction key={act} action={act} tag={tag} me={me} onDone={() => setTick(x => x + 1)} />}
       {tag.status === 'hold' && <div className="card t-bad" style={{ marginBottom: 16, borderColor: 'var(--bad)' }}><b>✕ SCAFFOLD NOT TO BE USED.</b> {tag.status_note}</div>}
       <div className="grid g2">
         <div className="card">
@@ -72,10 +85,23 @@ export function TagPage({ tagNo }: { tagNo: string }) {
           <div className="list small" style={{ marginTop: 8 }}>
             {(insp.data ?? []).map(i => (
               <div key={i.id}><span className={i.result === 'pass' ? 't-ok' : 't-bad'}>{i.result === 'pass' ? '✓ Pass' : '✕ Fail'}</span>
-                <span className="num">{day(i.inspected_at)}</span><span>{i.inspection_type}</span><span className="muted">{i.inspector_name}{i.notes ? ` · ${i.notes}` : ''}</span></div>
+                <span className="num">{day(i.inspected_at)}</span><span>{i.inspection_type}</span><span className="muted">{i.inspector_name}{i.notes ? ` · ${i.notes}` : ''}</span><PhotoLinks paths={i.answers?.photos} /></div>
             ))}
             {insp.data?.length === 0 && <div className="muted">No inspections recorded yet.</div>}
           </div>
+          {(checks.data ?? []).length > 0 && <>
+            <h2 style={{ marginTop: 18 }}>Dismantle and out of service</h2>
+            <div className="list small" style={{ marginTop: 8 }}>
+              {(checks.data ?? []).map(c => {
+                const a = c.answers
+                const label = c.kind === 'out_of_service' ? <span className="t-bad">✕ Out of service</span> : c.outcome === 'cleared' ? <span className="t-ok">✓ Dismantled</span> : <span className="t-warn">! Dismantle not cleared</span>
+                const detail = c.kind === 'out_of_service'
+                  ? `${a.why}. Client: ${a.client_told ? a.client_who : 'not told'}. Supervisor: ${a.supervisor_told ? a.supervisor_who : 'not told'}. Not fixed today: ${a.why_not_today}`
+                  : `Clean: ${a.clean ? 'yes' : 'no'}. Material left: ${a.material_left ? a.material_left_what : 'none'}. Safe to hand back: ${a.safe_to_hand_back ? 'yes' : 'no'}`
+                return <div key={c.id} style={{ flexWrap: 'wrap' }}>{label}<span className="num">{day(c.created_at)}</span><span className="muted">{c.by_name} · {detail}</span><PhotoLinks paths={a.photos} /></div>
+              })}
+            </div>
+          </>}
         </div>
         <div className="card">
           <h2>Details</h2>
