@@ -6,11 +6,21 @@ import { day, money } from '../lib/format'
 import { go } from '../lib/route'
 import { TagStatusBadge } from '../components/Status'
 
-export function Projects() {
-  const q = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'))
+const STATUSES = ['lead', 'quoted', 'awarded', 'mobilising', 'active', 'on_hold', 'demobilising', 'complete', 'lost']
+const canAdd = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin' || r === 'supervisor'
+const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
+
+export function Projects({ role }: { role: Role | null }) {
+  const [tick, setTick] = useState(0)
+  const [adding, setAdding] = useState(location.hash.includes('new'))
+  const q = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'), [tick])
   return (
     <main>
-      <div className="head"><h1>Projects</h1><span className="muted small">{q.data?.length ?? 0} projects</span></div>
+      <div className="head">
+        <div><h1>Projects</h1><span className="muted small">{q.data?.length ?? 0} projects</span></div>
+        {canAdd(role) && <button className="btn primary" onClick={() => setAdding(a => !a)}>{adding ? 'Cancel' : '+ Add project'}</button>}
+      </div>
+      {adding && <AddProject role={role} jobNos={(q.data ?? []).map(p => p.job_no)} onDone={() => { setAdding(false); setTick(t => t + 1) }} />}
       {q.error && <div className="card">Could not load: {q.error}</div>}
       <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
         <table>
@@ -82,5 +92,74 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
         </div>
       </div>
     </main>
+  )
+}
+
+function AddProject({ role, jobNos, onDone }: { role: Role | null; jobNos: string[]; onDone: () => void }) {
+  const editor = isEditor(role)
+  const next = String(Math.max(0, ...jobNos.map(j => parseInt(j, 10)).filter(n => !isNaN(n))) + 1)
+  const clients = useQuery<{ id: string; name: string }[]>(() => supabase.from('clients').select('id,name').order('name'))
+  const divisions = useQuery<{ id: string; client_id: string; name: string }[]>(() => supabase.from('client_divisions').select('id,client_id,name').order('name'))
+  const sites = useQuery<{ id: string; client_id: string; name: string; town: string }[]>(() => supabase.from('sites').select('id,client_id,name,town').order('name'))
+  const [f, setF] = useState({ client_id: '', client_division_id: '', job_no: '', name: '', site_id: '', site_name: '', site_town: '', site_region: 'Metro', status: 'lead', handover_due: '' })
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+  const jobNo = f.job_no || next
+  const cDivs = (divisions.data ?? []).filter(d => d.client_id === f.client_id)
+  const cSites = (sites.data ?? []).filter(x => x.client_id === f.client_id)
+  const newSite = f.site_id === '__new'
+
+  const create = async () => {
+    if (!f.client_id || !f.name.trim()) return setErr('Choose the client and give the project a name.')
+    if (newSite && (!f.site_name.trim() || !f.site_town.trim())) return setErr('Give the new site a name and town.')
+    setBusy(true); setErr(null)
+    let site_id: string | null = f.site_id && !newSite ? f.site_id : null
+    if (newSite) {
+      const s = await supabase.from('sites').insert({ client_id: f.client_id, name: f.site_name.trim(), town: f.site_town.trim(), region: f.site_region }).select('id').single()
+      if (s.error || !s.data) { setBusy(false); return setErr(s.error?.message ?? 'Could not add the site.') }
+      site_id = s.data.id
+    }
+    const r = await supabase.from('projects').insert({
+      job_no: jobNo.trim(), name: f.name.trim(), client_id: f.client_id, client_division_id: f.client_division_id || null, site_id,
+      status: editor ? f.status : 'lead', handover_due: f.handover_due || null, contract_value: 0,
+    }).select('job_no').single()
+    setBusy(false)
+    if (r.error || !r.data) return setErr(r.error?.code === '23505' ? `Job ${jobNo} already exists. Use another number.` : r.error?.message ?? 'Could not add the project.')
+    onDone(); go(`project/${r.data.job_no}`)
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <h2>Add project</h2>
+      <p className="muted small">{editor ? 'Fill in what you know now. The rest can be added on the project page.' : 'Supervisors add projects as a lead. Management moves them on.'}</p>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', marginTop: 12 }}>
+        <label className="small">Client
+          <select className="field" value={f.client_id} onChange={e => set({ client_id: e.target.value, client_division_id: '', site_id: '' })}>
+            <option value="">Choose client</option>{(clients.data ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>
+        <label className="small">Division
+          <select className="field" value={f.client_division_id} disabled={!f.client_id} onChange={e => set({ client_division_id: e.target.value })}>
+            <option value="">No division</option>{cDivs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select></label>
+        <label className="small">Job no.<input className="field num" value={jobNo} onChange={e => set({ job_no: e.target.value })} /></label>
+        <label className="small">Project name<input className="field" value={f.name} onChange={e => set({ name: e.target.value })} placeholder="For example: Piazza refurbishment" /></label>
+        <label className="small">Site
+          <select className="field" value={f.site_id} disabled={!f.client_id} onChange={e => set({ site_id: e.target.value })}>
+            <option value="">No site yet</option>{cSites.map(x => <option key={x.id} value={x.id}>{x.name}, {x.town}</option>)}
+            {editor && <option value="__new">+ New site</option>}
+          </select></label>
+        {newSite && <>
+          <label className="small">Site name<input className="field" value={f.site_name} onChange={e => set({ site_name: e.target.value })} /></label>
+          <label className="small">Town or suburb<input className="field" value={f.site_town} onChange={e => set({ site_town: e.target.value })} /></label>
+          <label className="small">Region<select className="field" value={f.site_region} onChange={e => set({ site_region: e.target.value })}><option>Metro</option><option>Regional</option></select></label>
+        </>}
+        {editor && <label className="small">Status
+          <select className="field" value={f.status} onChange={e => set({ status: e.target.value })}>{STATUSES.map(x => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}</select></label>}
+        <label className="small">Handover due<input className="field" type="date" value={f.handover_due} onChange={e => set({ handover_due: e.target.value })} /></label>
+      </div>
+      {err && <p className="small t-bad" role="alert" style={{ marginTop: 8 }}>✕ {err}</p>}
+      <button className="btn primary" style={{ marginTop: 12 }} disabled={busy} onClick={create}>{busy ? 'Adding…' : 'Add project'}</button>
+    </div>
   )
 }

@@ -207,6 +207,7 @@ const KIND: Record<WR['kind'], [string, string, string]> = { contract: ['Contrac
 export function WorkRecords({ project, role, me }: { project: Proj; role: Role | null; me: Me }) {
   const [tick, setTick] = useState(0)
   const [adding, setAdding] = useState(false)
+  const [armed, setArmed] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [f, setF] = useState({ kind: 'contract' as WR['kind'], description: '', hours: '', value: '', worked_on: localDay() })
   const rows = useQuery<WR[]>(() => canWork(role) ? supabase.from('work_records').select('*').eq('project_id', project.id).order('worked_on', { ascending: false }) : none, [project.id, tick])
@@ -227,7 +228,8 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
     setF({ ...f, description: '', hours: '', value: '' }); setAdding(false); setTick(t => t + 1)
   }
   const removeRec = async (w: WR) => {
-    if (!window.confirm(`Remove work record ${w.ref ?? ''}?`)) return
+    if (armed !== w.id) { setArmed(w.id); return }
+    setArmed(null)
     const r = await supabase.from('work_records').delete().eq('id', w.id)
     if (r.error) setErr(r.error.message); else setTick(t => t + 1)
   }
@@ -271,7 +273,7 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
                 {editor && <td className="num" style={{ textAlign: 'right' }}>{w.value == null ? '-' : money(w.value)}</td>}
                 <td>{w.kind === 'contract' ? <span className="muted small">n/a</span>
                   : <button className={`chip ${w.priced ? 'on' : ''}`} aria-pressed={w.priced} onClick={() => togglePriced(w)} disabled={!editor}>{w.priced ? '✓ Priced' : '○ Not priced'}</button>}</td>
-                {editor && <td><button className="btn" style={{ minHeight: 40 }} onClick={() => removeRec(w)} aria-label={`Remove work record ${w.ref ?? ''}`}>✕</button></td>}
+                {editor && <td><button className="btn" style={{ minHeight: 40 }} onClick={() => removeRec(w)} aria-label={`Remove work record ${w.ref ?? ''}`}>{armed === w.id ? 'Tap to confirm' : '✕'}</button></td>}
               </tr>
             )
           })}
