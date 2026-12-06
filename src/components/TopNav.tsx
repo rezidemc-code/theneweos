@@ -8,7 +8,7 @@ import { NoticeBell } from './Loop'
 import { SearchButton } from './Search'
 
 const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['tags', 'Tags', '◈'], ['hse', 'HSE', '✚']]
-const TABS = [['home', 'Home'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
+const TABS = [['home', 'Home'], ['overview', 'Overview'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
 
 export function TopNav({ page, theme, setTheme, profile }: { page: string; theme: string; setTheme: (t: string) => void; profile: Profile }) {
   const [events, setEvents] = useState<EventRow[]>([])
