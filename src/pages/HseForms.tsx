@@ -21,6 +21,9 @@ function ProjectPick({ value, onChange, projects }: { value: string; onChange: (
   )
 }
 
+// A form started from a project's HSE section opens with that project chosen
+function startProject() { const v = sessionStorage.getItem('eos-hse-project') ?? ''; sessionStorage.removeItem('eos-hse-project'); return v }
+
 async function save(row: Record<string, unknown>, actions: Act[], event: { tone: string; title: string; detail: string }) {
   const r = await supabase.from('safety_items').insert(row).select('id,ref').single()
   if (r.error || !r.data) throw new Error(r.error?.message ?? 'Could not save')
@@ -70,7 +73,7 @@ const HIERARCHY = [['Eliminate', 'Remove the hazard'], ['Substitute', 'Swap for 
 export function HazardForm({ me }: { me: Me }) {
   const projects = useProjects()
   const [step, setStep] = useState(0)
-  const [f, setF] = useState({ name: me.name, project_id: '', site: '', loc: '', shift: 'Day', types: [] as string[], risks: [] as string[], describe: '', stopped: null as string | null, done: [] as string[], doneDetail: '', fix: null as string | null, fixDetail: '', follow: null as string | null, told: false })
+  const [f, setF] = useState({ name: me.name, project_id: startProject(), site: '', loc: '', shift: 'Day', types: [] as string[], risks: [] as string[], describe: '', stopped: null as string | null, done: [] as string[], doneDetail: '', fix: null as string | null, fixDetail: '', follow: null as string | null, told: false })
   const [eire, setEire] = useState<{ name: string; role: string }[]>([])
   const [other, setOther] = useState<{ name: string; company: string }[]>([])
   const [cell, setCell] = useState<[number, number] | null>(null)
@@ -221,7 +224,7 @@ const HIGH_RISK = ['Work at height above 2m', 'Live plant / energised', 'Confine
 
 export function PrestartForm({ me }: { me: Me }) {
   const projects = useProjects()
-  const [f, setF] = useState({ project_id: '', site: '', date: new Date().toLocaleDateString('en-CA'), start: '06:30', by: me.name, maxT: '', gusts: '', weatherNote: '', toolbox: '', muster: '', firstAid: '', hospital: '', other: '' })
+  const [f, setF] = useState({ project_id: startProject(), site: '', date: new Date().toLocaleDateString('en-CA'), start: '06:30', by: me.name, maxT: '', gusts: '', weatherNote: '', toolbox: '', muster: '', firstAid: '', hospital: '', other: '' })
   const [tasks, setTasks] = useState<{ task: string; owner: string; ref: string }[]>([{ task: '', owner: '', ref: '' }])
   const [hazards, setHazards] = useState<{ hazard: string; control: string }[]>([{ hazard: '', control: '' }])
   const [hrw, setHrw] = useState<string[]>([])
@@ -310,7 +313,7 @@ export function PrestartForm({ me }: { me: Me }) {
 /* =============== Take 5 =============== */
 export function Take5Form({ me }: { me: Me }) {
   const projects = useProjects()
-  const [f, setF] = useState({ project_id: '', loc: '', task: '', stop: null as string | null, ppe: null as string | null, permits: null as string | null, safe: null as string | null, note: '', sign: false })
+  const [f, setF] = useState({ project_id: startProject(), loc: '', task: '', stop: null as string | null, ppe: null as string | null, permits: null as string | null, safe: null as string | null, note: '', sign: false })
   const [hazards, setHazards] = useState<{ hazard: string; control: string }[]>([{ hazard: '', control: '' }])
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
@@ -365,7 +368,7 @@ const OUTCOME = ['No injury', 'Minor injury', 'Moderate injury', 'Severe injury'
 
 export function IncidentForm({ me }: { me: Me }) {
   const projects = useProjects()
-  const [f, setF] = useState({ project_id: '', site: '', loc: '', when: nowLocal(), types: [] as string[], what: '', injury: '', treatment: null as string | null, immediate: '', outcome: null as string | null, notifiable: null as string | null, sup: null as string | null, supWho: '', client: null as string | null, clientWho: '', sign: false })
+  const [f, setF] = useState({ project_id: startProject(), site: '', loc: '', when: nowLocal(), types: [] as string[], what: '', injury: '', treatment: null as string | null, immediate: '', outcome: null as string | null, notifiable: null as string | null, sup: null as string | null, supWho: '', client: null as string | null, clientWho: '', sign: false })
   const [people, setPeople] = useState<{ name: string; role: string }[]>([])
   const [witnesses, setWitnesses] = useState<{ name: string; phone: string }[]>([])
   const [files, setFiles] = useState<File[]>([])

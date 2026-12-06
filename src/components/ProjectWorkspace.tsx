@@ -23,7 +23,7 @@ export function DesignFiles({ project, role, me }: { project: Proj; role: Role |
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const docs = useQuery<DocRow[]>(() => supabase.from('project_documents').select('*').eq('project_id', project.id).order('created_at', { ascending: false }), [project.id, tick])
+  const docs = useQuery<DocRow[]>(() => supabase.from('project_documents').select('*').eq('project_id', project.id).is('category', null).order('created_at', { ascending: false }), [project.id, tick])
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return
