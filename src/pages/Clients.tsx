@@ -18,6 +18,9 @@ export function Clients({ role }: { role: Role | null }) {
   const [tick, setTick] = useState(0)
   const [name, setName] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
+  // Metro, Regional and Offshore fold away; remembered on this device (AV, 6 Dec 2026)
+  const [shut, setShut] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('eos-clients-shut') ?? '[]')) } catch { return new Set() } })
+  const toggle = (h: string) => setShut(x => { const n = new Set(x); if (n.has(h)) n.delete(h); else n.add(h); try { localStorage.setItem('eos-clients-shut', JSON.stringify([...n])) } catch { /* private mode */ } return n })
   const q = useQuery<ClientRow[]>(() => supabase.from('clients').select('id,name,client_divisions(id,client_id,name),projects(id,status,client_division_id)').order('name'), [tick])
 
   const add = async () => {
@@ -40,7 +43,11 @@ export function Clients({ role }: { role: Role | null }) {
         ]
         return groups.filter(([h, list]) => HEADERS.includes(h) || list.length).map(([h, list, div]) => (
           <section key={h} style={{ marginBottom: 22 }}>
-            <div className="head" style={{ marginBottom: 10 }}><h2 style={{ fontSize: 22 }}>{h}</h2><span className="muted small num">{list.length} client{list.length === 1 ? '' : 's'}</span></div>
+            <button type="button" className="head clients-fold" aria-expanded={!shut.has(h)} aria-controls={`grp-${h}`} onClick={() => toggle(h)}>
+              <span role="heading" aria-level={2} style={{ fontSize: 22, fontWeight: 700 }}><span aria-hidden="true" className="fold-chev">{shut.has(h) ? '▸' : '▾'}</span> {h}</span>
+              <span className="muted small num">{list.length} client{list.length === 1 ? '' : 's'} · {shut.has(h) ? 'Show' : 'Hide'}</span>
+            </button>
+            {!shut.has(h) && <div id={`grp-${h}`}>
             {list.length === 0 && <p className="muted small">No clients with a {h} division yet. Add the division in the client's setup.</p>}
             <div className="grid g3">
               {list.map((c, i) => {
@@ -57,6 +64,7 @@ export function Clients({ role }: { role: Role | null }) {
                 )
               })}
             </div>
+            </div>}
           </section>
         ))
       })()}

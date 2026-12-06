@@ -277,3 +277,6 @@ textarea.field { font: inherit; line-height: 1.5 }
 .atlas-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px }
 @media (max-width: 1100px) { .ov-grid { grid-template-columns: 1fr } .atlas { grid-template-columns: 1fr } .atlas-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
 @media (max-width: 600px) { .atlas-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) } .atlas-map { min-height: 0 } .atlas-hero { position: relative; top: 0; left: 0; margin-top: 10px; max-width: none } .atlas-svg { position: relative; height: 440px; margin-top: 8px } .atlas-zoom, .atlas-note { position: static; margin-top: 8px } }
+.clients-fold { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); cursor: pointer; min-height: 48px; padding: 4px 0; margin-bottom: 10px; text-align: left; font: inherit }
+.clients-fold:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px }
+.fold-chev { display: inline-block; width: 18px; color: var(--muted) }
