@@ -65,6 +65,24 @@ export function MarginSlider({ value, onChange, disabled, compact }: { value: nu
 
 const METRO_AGREEMENTS = ['EA', 'EBA']
 
+// The estimator's own phone, printed with their email on client documents (AV, 6 Dec 2026)
+function MyPhone({ current, onSaved }: { current: string; onSaved: () => void }) {
+  const [v, setV] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const val = v ?? current
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginBottom: 12 }}>
+      <label className="small" style={{ flex: '1 1 220px' }}>Your phone on client documents
+        <input className="field" type="tel" autoComplete="tel" value={val} placeholder="Not set, the office number prints instead" onChange={e => setV(e.target.value)} /></label>
+      <button className="btn" disabled={v == null || v === current} onClick={async () => {
+        const r = await supabase.rpc('set_my_phone', { p_phone: val })
+        if (r.error) setMsg(`✕ ${r.error.message}`); else { setMsg('✓ Saved'); setV(null); onSaved() }
+      }}>Save phone</button>
+      {msg && <span className="small" role="status">{msg}</span>}
+    </div>
+  )
+}
+
 /* ---------- builder ---------- */
 export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kind; quoteNo: string; projectId?: string; role: Role | null; me: Me }) {
   const isNew = quoteNo === 'new'
@@ -83,6 +101,9 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
     () => supabase.from('projects').select('id,job_no,name,client_id,client_division_id,sites(name,town)').order('job_no'), [tick])
   const crew = useQuery<{ id: string; name: string; classification: string }[]>(() => supabase.from('crew').select('id,name,classification').eq('active', true).order('name'))
   const cards = useQuery<{ id: string; client_id: string | null; project_id: string | null; is_standard: boolean; name: string }[]>(() => supabase.from('rate_cards').select('id,client_id,project_id,is_standard,name'))
+  const [phoneTick, setPhoneTick] = useState(0)
+  const estimatorId = q.created_by ?? me.id
+  const estimator = useQuery<{ email: string; phone: string | null }>(() => supabase.from('profiles').select('email,phone').eq('id', estimatorId).single(), [estimatorId, phoneTick])
   const labourCosts = useQuery<LabourCost[]>(() => supabase.from('labour_costs').select('agreement,agreement_name,classification,cost_hr,casual_cost_hr,period,flag').order('agreement'))
   const cardItems = useQuery<{ card_id: string; code: string | null; rate: number | null; cost: number | null }[]>(() => supabase.from('rate_card_items').select('card_id,code,rate,cost'))
 
@@ -167,7 +188,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const clientName = (clients.data ?? []).find(c => c.id === q.client_id)?.name ?? ''
   // The client sees sell prices only: estimate sundries are entered at cost, so add overhead and profit here.
   const clientDoc = kind === 'estimate' ? { ...q.doc, sundries: q.doc.sundries.map(s => ({ ...s, amount: s.amount == null ? null : sellFrom(s.amount, margin) })) } : q.doc
-  const docProps = { kind, q: { ...q, quote_no: q.quote_no ?? 'Draft', doc: clientDoc }, clientName, project, preparer: q.created_by_name ?? me.name, priced, total }
+  const docProps = { kind, q: { ...q, quote_no: q.quote_no ?? 'Draft', doc: clientDoc }, clientName, project, preparer: q.created_by_name ?? me.name, estimator: { email: estimator.data?.email ?? null, phone: estimator.data?.phone ?? null }, priced, total }
   if (view === 'client') return <ClientDocument {...docProps} onBack={() => setView('edit')} />
 
   const clientDivs = (divisions.data ?? []).filter(d => d.client_id === q.client_id)
@@ -349,6 +370,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
 
           {!isNew && q.id && !locked && (
             <Section title="SEND TO CLIENT">
+              {estimatorId === me.id && <MyPhone current={estimator.data?.phone ?? ''} onSaved={() => setPhoneTick(t => t + 1)} />}
               <QuoteSend quoteId={q.id} dirty={dirty} docProps={docProps} contactEmail={q.doc.contact_email} contactName={q.doc.contact_name} me={me} onSent={() => setQ(x => ({ ...x, status: 'submitted' }))} />
             </Section>
           )}

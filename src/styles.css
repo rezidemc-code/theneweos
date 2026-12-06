@@ -131,8 +131,10 @@ textarea.field { font: inherit; line-height: 1.5 }
 /* client document: always white paper, like the current EOS estimate */
 .cd { background: #fff; color: #10201a; max-width: 900px; margin: 0 auto; padding: 48px; border-radius: 6px; font-size: 14px }
 .cd p { margin: 2px 0 } .cd ol { padding-left: 20px } .cd small { font-size: 11px; color: #5b6b63 }
-.cd-cover { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap }
-.cd-logo { width: 280px; max-width: 100%; height: auto; aspect-ratio: 1000 / 759; margin-bottom: 16px }
+.cd-cover { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; align-items: stretch }
+.cd-from { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 24px 28px; border: 1px solid #dfe5e1 }
+.cd-co p { margin: 0 0 3px; font-size: 13px; line-height: 1.45 }
+.cd-logo { width: 170px; max-width: 100%; height: auto; display: block }
 .cd-panel { background: #0f1f2e; color: #fff; padding: 24px 28px; min-width: 280px }
 .cd-panel h1 { font-size: 34px; color: #fff } .cd-sub { font-size: 11px; letter-spacing: 2px; color: #9fb0bf; margin-bottom: 14px !important }
 .cd-panel dl { display: grid; grid-template-columns: auto auto; gap: 8px 24px; font-size: 13px } .cd-panel dt { color: #9fb0bf; letter-spacing: 1px; font-size: 11px } .cd-panel dd { margin: 0; text-align: right; font-weight: 700 }
