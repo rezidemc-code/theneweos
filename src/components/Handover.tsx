@@ -17,7 +17,7 @@ interface TagRow {
 }
 interface Insp { id: string; tag_id: string; inspection_type: string; result: string; notes: string | null; inspector_name: string | null; inspected_at: string; answers: { zones?: Record<string, { a: string; note: string }>; photos?: string[]; placeholder_checklist?: boolean } | null }
 interface Proj {
-  id: string; job_no: string; name: string; handover_due: string | null; scope_of_works?: string | null
+  id: string; client_id: string; job_no: string; name: string; handover_due: string | null; scope_of_works?: string | null
   clients?: { name: string } | null; sites?: { name: string; town: string } | null
 }
 
@@ -101,7 +101,7 @@ export function readiness(t: TagRow, pass: Insp | undefined): { ok: boolean; why
 // ---------------------------------------------------------------- certificate and pack page: #/handover/<job>[/<tag>]
 export function HandoverPage({ jobNo, tagNo, role, me }: { jobNo: string; tagNo?: string; role: Role | null; me: Me }) {
   const [tick, setTick] = useState(0)
-  const p = useQuery<Proj>(() => supabase.from('projects').select('id,job_no,name,handover_due,scope_of_works,clients(name),sites(name,town)').eq('job_no', jobNo).single(), [jobNo])
+  const p = useQuery<Proj>(() => supabase.from('projects').select('id,client_id,job_no,name,handover_due,scope_of_works,clients(name),sites(name,town)').eq('job_no', jobNo).single(), [jobNo])
   const tags = useQuery<TagRow[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id, tick])
   const ids = (tags.data ?? []).map(t => t.id)
   const insp = useQuery<Insp[]>(() => ids.length ? supabase.from('inspections').select('*').in('tag_id', ids).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [ids.join(',')])
@@ -122,9 +122,10 @@ export function HandoverPage({ jobNo, tagNo, role, me }: { jobNo: string; tagNo?
           <p className="muted small">{tagNo ? 'Print or save as PDF. Signatures are signed on paper by the named people.' : `${ready.length} of ${list.length} tags ready for handover. Print or save as PDF.`}</p></div>
         <div className="chips">
           {!tagNo && <a className="btn" href={`#/project/${pr.job_no}`} style={{ display: 'inline-flex', alignItems: 'center' }}>Back to project</a>}
-          <button className="btn primary" onClick={() => window.print()}>Print or save PDF</button>
+          <button className="btn" onClick={() => window.print()}>Print</button>
         </div>
       </div>
+      <SendToClient pr={pr} tagNo={tagNo} me={me} />
       {tagNo && single && canAct(role) && <RecordHandover tag={single} pass={lastPass(ins, single.id)} me={me} onDone={() => setTick(x => x + 1)} />}
       {tagNo && !single && !tags.loading && <div className="card">Tag {tagNo} not found on job {pr.job_no}.</div>}
 
@@ -230,6 +231,10 @@ function RecordHandover({ tag, pass, me, onDone }: { tag: TagRow; pass: Insp | u
 export function MasterTagRegister() {
   const tags = useQuery<(TagRow & { projects?: { job_no: string; name: string; clients?: { name: string } | null } | null })[]>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name,clients(name))').order('tag_no'))
   const insp = useQuery<Pick<Insp, 'tag_id' | 'result' | 'inspected_at' | 'inspector_name'>[]>(() => supabase.from('inspections').select('tag_id,result,inspected_at,inspector_name').eq('result', 'pass').order('inspected_at', { ascending: false }))
+  const mat = useQuery<{ tag_id: string; qty: number; stock_items: { unit_mass_kg: number | null } | null }[]>(() => supabase.from('tag_material_lines').select('tag_id,qty,stock_items(unit_mass_kg)'))
+  const wt = new Map<string, number>()
+  for (const m of mat.data ?? []) wt.set(m.tag_id, (wt.get(m.tag_id) ?? 0) + m.qty * (m.stock_items?.unit_mass_kg ?? 0))
+  const t1 = (n: number | undefined) => n ? `${(n / 1000).toFixed(2)} t` : '-'
   const [job, setJob] = useState('')
   const [f, setF] = useState<'all' | 'service' | 'due' | 'stop' | 'gone'>('all')
   const [q, setQ] = useState('')
@@ -243,8 +248,8 @@ export function MasterTagRegister() {
   const rows = all.filter(t => (!job || t.projects?.job_no === job)
     && (f === 'all' || (f === 'service' && t.status === 'in_service') || (f === 'due' && due(t)) || (f === 'stop' && ['hold', 'reinspection_required'].includes(t.status)) || (f === 'gone' && t.status === 'dismantled'))
     && (!q || `${t.tag_no} ${t.location} ${t.projects?.name}`.toLowerCase().includes(q.toLowerCase())))
-  const exportRows = () => [['Tag', 'Job', 'Project', 'Client', 'Location', 'Type', 'Duty', 'Engineered', 'Status', 'Last passed inspection', 'Inspector', 'Next due', 'Handed over', 'Handed over to'],
-    ...rows.map(t => { const l = last.get(t.id); return [t.tag_no, t.projects?.job_no ?? '', t.projects?.name ?? '', t.projects?.clients?.name ?? '', t.location, t.scaffold_type, t.duty, t.engineered ? 'Yes' : 'No', TAG_STATUS[t.status].label, l ? l.inspected_at.slice(0, 10) : '', l?.inspector_name ?? '', t.next_inspection_due ?? '', t.handed_over_on ?? '', t.handed_over_to ?? ''] })]
+  const exportRows = () => [['Tag', 'Job', 'Project', 'Client', 'Location', 'Type', 'Duty', 'Engineered', 'Status', 'Material kg', 'Last passed inspection', 'Inspector', 'Next due', 'Handed over', 'Handed over to'],
+    ...rows.map(t => { const l = last.get(t.id); return [t.tag_no, t.projects?.job_no ?? '', t.projects?.name ?? '', t.projects?.clients?.name ?? '', t.location, t.scaffold_type, t.duty, t.engineered ? 'Yes' : 'No', TAG_STATUS[t.status].label, wt.get(t.id) ? Math.round(wt.get(t.id)! * 10) / 10 : '', l ? l.inspected_at.slice(0, 10) : '', l?.inspector_name ?? '', t.next_inspection_due ?? '', t.handed_over_on ?? '', t.handed_over_to ?? ''] })]
   const dl = async () => { const { xlsx, save } = await import('../lib/yard'); save(await xlsx('Scaffold tag register', exportRows()), `ETA scaffold tag register ${today}.xlsx`) }
   return <>
     <div className="grid g4" style={{ marginBottom: 12 }}>
@@ -266,19 +271,79 @@ export function MasterTagRegister() {
     {tags.error && <div className="card t-bad">Could not load: {tags.error}</div>}
     <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
       <table>
-        <thead><tr><th>Tag</th><th>Project</th><th>Location</th><th>Type · duty</th><th>Last passed</th><th>Next due</th><th>Handed over</th><th>Status</th></tr></thead>
+        <thead><tr><th>Tag</th><th>Project</th><th>Location</th><th>Type · duty</th><th>Weight</th><th>Last passed</th><th>Next due</th><th>Handed over</th><th>Status</th></tr></thead>
         <tbody>{rows.map(t => { const l = last.get(t.id); const m = TAG_STATUS[t.status]; const over = t.status === 'in_service' && t.next_inspection_due && t.next_inspection_due < today
           return <tr key={t.id} className="row" onClick={() => go(`tag/${t.tag_no}`)}>
             <td className="num"><a href={`#/tag/${t.tag_no}`}><b>{t.tag_no}</b></a></td>
             <td className="small">{t.projects ? <a href={`#/project/${t.projects.job_no}`} onClick={e => e.stopPropagation()}>{t.projects.job_no} {t.projects.name}</a> : '-'}<div className="muted">{t.projects?.clients?.name}</div></td>
             <td className="small">{t.location}</td><td className="small">{t.scaffold_type} · {t.duty}{t.engineered ? ' · engineered' : ''}</td>
+            <td className="small num">{t1(wt.get(t.id))}</td>
             <td className="small num">{l ? fmt(l.inspected_at) : '-'}<div className="muted">{l?.inspector_name}</div></td>
             <td className={`small num ${over ? 't-bad' : due(t) ? 't-warn' : ''}`}>{over ? '! Overdue ' : ''}{fmt(t.next_inspection_due)}</td>
             <td className="small">{t.handed_over_on ? `${fmt(t.handed_over_on)} to ${t.handed_over_to ?? ''}` : '-'}</td>
             <td><span className={`status t-${m.tone}`}><span aria-hidden="true">{m.icon}</span>{m.label}</span></td>
           </tr> })}
-          {!tags.loading && rows.length === 0 && <tr><td colSpan={8} className="muted">No tags match.</td></tr>}</tbody>
+          {!tags.loading && rows.length === 0 && <tr><td colSpan={9} className="muted">No tags match.</td></tr>}</tbody>
       </table>
     </div>
   </>
+}
+
+// ---------------------------------------------------------------- send to client or save the PDF (AV, 6 Dec 2026)
+function SendToClient({ pr, tagNo, me }: { pr: Proj; tagNo?: string; me: Me }) {
+  const contacts = useQuery<{ name: string; email: string | null; is_current: boolean; client_divisions: { name: string } | null }[]>(
+    () => supabase.from('division_contacts').select('name,email,is_current,client_divisions!inner(client_id,name)').eq('client_divisions.client_id', pr.client_id), [pr.client_id])
+  const withEmail = (contacts.data ?? []).filter(c => c.email)
+  const [to, setTo] = useState('')
+  const [busy, setBusy] = useState<'' | 'pdf' | 'send'>('')
+  const [msg, setMsg] = useState<{ tone: string; text: string } | null>(null)
+  const email = to || withEmail.find(c => c.is_current)?.email || withEmail[0]?.email || ''
+  const what = tagNo ? `Scaffold handover certificate ${tagNo}` : `Scaffold handover pack, job ${pr.job_no}`
+  const file = `${tagNo ? `${tagNo} handover certificate` : `Job ${pr.job_no} handover pack`} ${local()}.pdf`
+  const build = async () => {
+    const { sectionsToPdf } = await import('../lib/pdf')
+    const els = [...document.querySelectorAll<HTMLElement>('.hp-page')]
+    if (!els.length) throw new Error('Nothing to put in the PDF yet.')
+    return sectionsToPdf(els)
+  }
+  const savePdf = async () => {
+    setBusy('pdf'); setMsg(null)
+    try { const { save } = await import('../lib/yard'); save(await build(), file); setMsg({ tone: 't-ok', text: `Saved ${file}.` }) }
+    catch (e) { setMsg({ tone: 't-bad', text: String((e as Error).message ?? e) }) }
+    setBusy('')
+  }
+  const send = async () => {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setMsg({ tone: 't-bad', text: 'Enter the client email address.' })
+    setBusy('send'); setMsg(null)
+    try {
+      const blob = await build()
+      const path = `${pr.id}/tags/${tagNo ?? 'handover-pack'}/${Date.now()}-${file.replace(/[^\w. -]/g, '')}`
+      const up = await supabase.storage.from('project-files').upload(path, blob, { contentType: 'application/pdf' })
+      if (up.error) throw new Error(`Could not save the PDF: ${up.error.message}`)
+      const link = await supabase.storage.from('project-files').createSignedUrl(path, 60 * 60 * 24 * 30)
+      const { save } = await import('../lib/yard'); save(blob, file)
+      await supabase.from('events').insert({ project_id: pr.id, kind: 'tag', tone: 'ok', title: `${what} sent`, detail: `to ${email} by ${me.name}` })
+      const body = [`Hi,`, ``, `Please find the ${what.toLowerCase()} for ${pr.name} attached.`, ``,
+        link.data?.signedUrl ? `You can also download it here (link works for 30 days):\n${link.data.signedUrl}` : '', ``,
+        `Before using the scaffold, scan the tag QR code to check it is still safe to use.`, ``, `Regards,`, me.name, `Éire Total Access`].join('\n')
+      location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`${what} - ${pr.name}`)}&body=${encodeURIComponent(body)}`
+      setMsg({ tone: 't-ok', text: `PDF saved to the project and downloaded as ${file}. Your email app should open with the message filled in: attach the downloaded PDF, check it, then press send.` })
+    } catch (e) { setMsg({ tone: 't-bad', text: String((e as Error).message ?? e) }) }
+    setBusy('')
+  }
+  return (
+    <div className="card no-print" style={{ marginBottom: 16 }}>
+      <h2>Send to client</h2>
+      <p className="muted small">Saves the PDF to the project, downloads a copy, and opens your email (Outlook or your default) with the message and a download link filled in. Nothing is sent until you press send.</p>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', marginTop: 10, alignItems: 'end' }}>
+        <label className="small">Client email<input className="field" type="email" list="client-emails" value={email} onChange={e => setTo(e.target.value)} placeholder="name@client.com.au" />
+          <datalist id="client-emails">{withEmail.map(c => <option key={c.email!} value={c.email!}>{c.name}{c.client_divisions ? ` · ${c.client_divisions.name}` : ''}</option>)}</datalist></label>
+        <div className="chips">
+          <button className="btn primary" disabled={!!busy} onClick={send}>{busy === 'send' ? 'Making the PDF…' : '✉ Send to client'}</button>
+          <button className="btn" disabled={!!busy} onClick={savePdf}>{busy === 'pdf' ? 'Making the PDF…' : '⇩ Save PDF'}</button>
+        </div>
+      </div>
+      {msg && <p className={`small ${msg.tone}`} role="status" style={{ marginTop: 8 }}>{msg.tone === 't-ok' ? '✓' : '✕'} {msg.text}</p>}
+    </div>
+  )
 }

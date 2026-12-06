@@ -9,14 +9,16 @@ const PRESETS = ['Regional', 'Metro', 'Corporate', 'Offshore']
 const canEdit = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
 
 interface Division { id: string; client_id: string; name: string }
-interface ClientRow { id: string; name: string; client_divisions: Division[]; projects: { id: string; status: string }[] }
+interface ClientRow { id: string; name: string; client_divisions: Division[]; projects: { id: string; status: string; client_division_id: string | null }[] }
+// Main headers on the clients page (AV, 6 Dec 2026). A client shows under every header it has a division for.
+const HEADERS = ['Metro', 'Regional', 'Offshore']
 interface ProjRow { id: string; job_no: string; name: string; status: string; built_pct: number; contract_value: number; approved_variations: number; client_division_id: string | null; sites: { town: string } | null }
 
 export function Clients({ role }: { role: Role | null }) {
   const [tick, setTick] = useState(0)
   const [name, setName] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
-  const q = useQuery<ClientRow[]>(() => supabase.from('clients').select('id,name,client_divisions(id,client_id,name),projects(id,status)').order('name'), [tick])
+  const q = useQuery<ClientRow[]>(() => supabase.from('clients').select('id,name,client_divisions(id,client_id,name),projects(id,status,client_division_id)').order('name'), [tick])
 
   const add = async () => {
     const n = name.trim(); if (!n) return
@@ -28,17 +30,36 @@ export function Clients({ role }: { role: Role | null }) {
     <main>
       <div className="head"><h1>Clients</h1><span className="muted small num">{q.data?.length ?? 0} clients</span></div>
       {q.error && <div className="card">Could not load: {q.error}</div>}
-      <div className="grid g3">
-        {(q.data ?? []).map((c, i) => (
-          <div key={c.id} className="card click eos-rise" style={{ animationDelay: `${i * 70}ms` }} tabIndex={0} role="link"
-            onClick={() => go(`client/${c.id}`)} onKeyDown={e => e.key === 'Enter' && go(`client/${c.id}`)}>
-            <h2>{c.name}</h2>
-            <p className="muted small num" style={{ margin: '6px 0 12px' }}>{c.projects.length} project{c.projects.length === 1 ? '' : 's'} · {c.client_divisions.length} division{c.client_divisions.length === 1 ? '' : 's'}</p>
-            <div className="chips">{c.client_divisions.map(d => <span key={d.id} className="pill">{d.name}</span>)}
-              {c.client_divisions.length === 0 && <span className="muted small">No divisions yet</span>}</div>
-          </div>
-        ))}
-      </div>
+      {(() => {
+        const all = q.data ?? []
+        const has = (c: ClientRow, h: string) => c.client_divisions.some(d => d.name.toLowerCase() === h.toLowerCase())
+        const groups: [string, ClientRow[], string][] = [
+          ...HEADERS.map(h => [h, all.filter(c => has(c, h)), h] as [string, ClientRow[], string]),
+          ['Other divisions', all.filter(c => c.client_divisions.some(d => !HEADERS.some(h => h.toLowerCase() === d.name.toLowerCase()))), ''],
+          ['No division yet', all.filter(c => c.client_divisions.length === 0), ''],
+        ]
+        return groups.filter(([h, list]) => HEADERS.includes(h) || list.length).map(([h, list, div]) => (
+          <section key={h} style={{ marginBottom: 22 }}>
+            <div className="head" style={{ marginBottom: 10 }}><h2 style={{ fontSize: 22 }}>{h}</h2><span className="muted small num">{list.length} client{list.length === 1 ? '' : 's'}</span></div>
+            {list.length === 0 && <p className="muted small">No clients with a {h} division yet. Add the division in the client's setup.</p>}
+            <div className="grid g3">
+              {list.map((c, i) => {
+                const d = div ? c.client_divisions.find(x => x.name.toLowerCase() === div.toLowerCase()) : undefined
+                const projects = d ? c.projects.filter(p => p.client_division_id === d.id) : c.projects
+                const others = d ? c.client_divisions.filter(x => x.id !== d.id) : c.client_divisions
+                return (
+                  <div key={c.id} className="card click eos-rise" style={{ animationDelay: `${i * 70}ms` }} tabIndex={0} role="link"
+                    onClick={() => go(`client/${c.id}`)} onKeyDown={e => e.key === 'Enter' && go(`client/${c.id}`)}>
+                    <h2>{c.name}</h2>
+                    <p className="muted small num" style={{ margin: '6px 0 12px' }}>{projects.length} {d ? `${d.name} ` : ''}project{projects.length === 1 ? '' : 's'}</p>
+                    {others.length > 0 && <div className="chips"><span className="muted small">{d ? 'Also:' : ''}</span>{others.map(x => <span key={x.id} className="pill">{x.name}</span>)}</div>}
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        ))
+      })()}
       {canEdit(role) && (
         <div className="card" style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <input className="field" style={{ flex: 1, minWidth: 220 }} placeholder="New client name" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} aria-label="New client name" />

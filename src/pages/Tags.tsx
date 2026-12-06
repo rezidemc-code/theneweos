@@ -1,3 +1,4 @@
+import { TagMaterial } from '../components/TagMaterial'
 import { useState } from 'react'
 import { supabase, type Role, type Tag, type TagStatus } from '../lib/supabase'
 import { TagAction, PhotoLinks, canAct, type Action } from '../components/TagActions'
@@ -52,7 +53,7 @@ export function Tags() {
 }
 
 interface Check { id: string; kind: 'dismantle' | 'out_of_service'; outcome: string | null; by_name: string | null; created_at: string; answers: Record<string, unknown> & { photos?: string[] } }
-const ACTIONS: [Action, string, string][] = [['reinspect', '↻ Re-inspect', ''], ['dismantle', '▼ Dismantle', ''], ['out-of-service', '✕ Out of service', 't-bad']]
+const ACTIONS: [Action, string, string][] = [['initial', '✓ Initial inspection', ''], ['reinspect', '↻ Re-inspect', ''], ['dismantle', '▼ Dismantle', ''], ['out-of-service', '✕ Out of service', 't-bad']]
 
 export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: string; role: Role | null; me: { id: string; name: string } }) {
   const [tick, setTick] = useState(0)
@@ -72,9 +73,18 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
         <div><p className="muted small num">{tag.projects?.job_no} {tag.projects?.name}</p><h1 className="num">{tag.tag_no}</h1></div>
         <TagStatusBadge s={tag.status} />
       </div>
+      {(() => {
+        // Next step after a tag is entered: initial inspection, then handover (AV, 6 Dec 2026)
+        if (act || tag.status === 'dismantled' || insp.loading) return null
+        const inspected = (insp.data ?? []).length > 0
+        const handed = (tag as { handed_over_on?: string | null }).handed_over_on
+        if (!inspected && canAct(role)) return <div className="card" style={{ marginBottom: 16, borderColor: 'var(--acc)' }}><div className="head" style={{ marginBottom: 0 }}><div><p className="muted small">Next step</p><h2>Initial inspection</h2><p className="muted small">Every zone Pass, Defect or N/A, with photos. A pass goes straight to the handover.</p></div><a className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/tag/${tag.tag_no}/initial`}>Start initial inspection</a></div></div>
+        if (inspected && !handed && tag.status === 'in_service' && tag.projects?.job_no) return <div className="card" style={{ marginBottom: 16, borderColor: 'var(--acc)' }}><div className="head" style={{ marginBottom: 0 }}><div><p className="muted small">Next step</p><h2>Hand over to the client</h2><p className="muted small">The certificate includes the inspection. Send it to the client or save the PDF.</p></div><a className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/handover/${tag.projects.job_no}/${tag.tag_no}`}>Go to handover</a></div></div>
+        return null
+      })()}
       {canAct(role) && !act && tag.status !== 'dismantled' && (
         <div className="chips" style={{ marginBottom: 16 }}>
-          {ACTIONS.map(([k, l, c]) => <a key={k} className={`btn ${c}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }} href={`#/tag/${tag.tag_no}/${k}`}>{l}</a>)}
+          {ACTIONS.filter(([k]) => (insp.data ?? []).length ? k !== 'initial' : k !== 'reinspect').map(([k, l, c]) => <a key={k} className={`btn ${c}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }} href={`#/tag/${tag.tag_no}/${k}`}>{l}</a>)}
         </div>
       )}
       {act && canAct(role) && <TagAction key={act} action={act} tag={tag} me={me} onDone={() => setTick(x => x + 1)} />}
@@ -117,6 +127,7 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
           <p className="muted small" style={{ wordBreak: 'break-all' }}>{publicUrl}</p>
         </div>
       </div>
+      <TagMaterial tag={tag} role={role} me={me} />
     </main>
   )
 }

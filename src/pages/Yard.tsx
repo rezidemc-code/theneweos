@@ -46,7 +46,7 @@ function Tabs({ tab }: { tab: string }) {
 }
 
 export function YardPage({ sub, arg, role, me }: { sub?: string; arg?: string; role: Role | null; me: Me }) {
-  if (sub === 'new') return <NewRequest kind={(arg as Kind) in KIND ? arg as Kind : 'order'} projectJob={location.hash.split('/')[4]} role={role} me={me} />
+  if (sub === 'new') return <NewRequest kind={(arg as Kind) in KIND ? arg as Kind : 'order'} projectJob={location.hash.split('/')[4]} tagNo={location.hash.split('/')[5]} role={role} me={me} />
   if (sub === 'req' && arg) return <RequestPage refNo={decodeURIComponent(arg)} role={role} me={me} />
   if (sub === 'docket' && arg) return <Dockets refNo={decodeURIComponent(arg)} />
   return (
@@ -113,11 +113,15 @@ function Board({ role }: { role: Role | null }) {
 }
 
 // ---------------------------------------------------------------- new request
-function NewRequest({ kind, projectJob, role, me }: { kind: Kind; projectJob?: string; role: Role | null; me: Me }) {
+function NewRequest({ kind, projectJob, tagNo, role, me }: { kind: Kind; projectJob?: string; tagNo?: string; role: Role | null; me: Me }) {
   const projects = useProjects(), clients = useClients(), stock = useStock()
   const all = useQuery<Request[]>(() => supabase.from('material_requests').select(REQ_SELECT).eq('status', 'delivered'))
   const [f, setF] = useState({ project_id: '', client_id: '', to_project_id: '', needed_on: '', stage: 1, site: '', quote_no: '', notes: '' })
   const [qty, setQty] = useState<Record<string, number>>({})
+  // Ordering a tag's material list: lines come from the tag and the order is linked to it
+  const tagQ = useQuery<{ id: string; tag_no: string; tag_material_lines: { item_code: string; qty: number }[] } | null>(() => tagNo ? supabase.from('scaffold_tags').select('id,tag_no,tag_material_lines(item_code,qty)').eq('tag_no', decodeURIComponent(tagNo)).maybeSingle() : Promise.resolve({ data: null, error: null }), [tagNo])
+  const [prefilled, setPrefilled] = useState(false)
+  if (tagQ.data && !prefilled) { setPrefilled(true); setQty(Object.fromEntries(tagQ.data.tag_material_lines.filter(l => l.qty > 0).map(l => [l.item_code, l.qty]))) }
   const [search, setSearch] = useState('')
   const [cat, setCat] = useState('')
   const [err, setErr] = useState<string | null>(null)
@@ -149,7 +153,7 @@ function NewRequest({ kind, projectJob, role, me }: { kind: Kind; projectJob?: s
     const r = await supabase.from('material_requests').insert({
       kind, project_id: proj.id, client_id: clientId || null, to_project_id: kind === 'transfer' ? f.to_project_id : null, needed_on: f.needed_on || null,
       stage: f.stage || 1, site: f.site || (proj.sites ? `${proj.sites.name}, ${proj.sites.town}` : null), quote_no: f.quote_no || null, notes: f.notes || null,
-      status: 'requested', raised_by_name: me.name,
+      status: 'requested', raised_by_name: me.name, tag_id: kind === 'order' ? tagQ.data?.id ?? null : null,
     }).select('id,ref').single()
     if (r.error || !r.data) { setBusy(false); return setErr(r.error?.message ?? 'Could not save.') }
     const l = await supabase.from('material_request_lines').insert(picked.map(([c, n]) => ({ request_id: r.data.id, item_code: c, qty_requested: n })))
@@ -161,7 +165,7 @@ function NewRequest({ kind, projectJob, role, me }: { kind: Kind; projectJob?: s
   return (
     <main style={{ maxWidth: 1100 }}>
       <a href="#/yard" className="muted small">← Yard</a>
-      <div className="head" style={{ marginTop: 8 }}><div><h1>{KIND[kind].label}</h1><p className="muted small">{KIND[kind].blurb}</p></div>
+      <div className="head" style={{ marginTop: 8 }}><div><h1>{KIND[kind].label}</h1><p className="muted small">{KIND[kind].blurb}{tagQ.data && kind === 'order' ? ` Lines filled from tag ${tagQ.data.tag_no}'s material list.` : ''}</p></div>
         <div className="chips">{(Object.keys(KIND) as Kind[]).map(k => <a key={k} className={`chip ${k === kind ? 'on' : ''}`} href={`#/yard/new/${k}${projectJob ? '/' + projectJob : ''}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }}>{KIND[k].label}</a>)}</div></div>
       <div className="card">
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))' }}>

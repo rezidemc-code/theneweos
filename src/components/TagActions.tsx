@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { supabase, type Role, type Tag } from '../lib/supabase'
 import { go } from '../lib/route'
 
-export type Action = 'reinspect' | 'dismantle' | 'out-of-service'
+export type Action = 'initial' | 'reinspect' | 'dismantle' | 'out-of-service'
 interface Me { id: string; name: string }
 type ZoneAns = 'pass' | 'defect' | 'na'
 
@@ -91,7 +91,7 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
 
   // What is still missing before submit
   const missing: string[] = []
-  if (action === 'reinspect') {
+  if (action === 'reinspect' || action === 'initial') {
     const open = ZONES.filter(z => !zones[z].a).length
     if (open) missing.push(`${open} zone${open === 1 ? '' : 's'} not answered`)
     if (ZONES.some(z => zones[z].a === 'defect' && !zones[z].note.trim())) missing.push('a note on every defect')
@@ -118,24 +118,28 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
     if (missing.length) return
     setBusy(true); setErr(null)
     try {
-      const kind = action === 'reinspect' ? 'reinspection' : action === 'dismantle' ? 'dismantle' : 'out_of_service'
+      const kind = action === 'initial' ? 'initial' : action === 'reinspect' ? 'reinspection' : action === 'dismantle' ? 'dismantle' : 'out_of_service'
       const photos = await uploadPhotos(tag.project_id, tag.tag_no, kind, files)
       let status: Tag['status']; let status_note: string | null; let extra: Record<string, unknown> = {}
       let ev: { tone: string; title: string; detail: string }
+      let next: string | null = null
 
-      if (action === 'reinspect') {
+      if (action === 'reinspect' || action === 'initial') {
+        const first = action === 'initial'
         const defects = ZONES.filter(z => zones[z].a === 'defect')
         const pass = defects.length === 0
         const r = await supabase.from('inspections').insert({
-          tag_id: tag.id, inspection_type: 'Re-inspection', result: pass ? 'pass' : 'fail', inspector_name: me.name,
+          tag_id: tag.id, inspection_type: first ? 'Initial (handover)' : 'Re-inspection', result: pass ? 'pass' : 'fail', inspector_name: me.name,
           notes: pass ? (notes.trim() || null) : defects.map(z => `${z}: ${zones[z].note.trim()}`).join('; '),
           answers: { zones, photos, notes: notes.trim() || null, placeholder_checklist: true },
         })
         if (r.error) throw new Error(r.error.message)
         status = pass ? 'in_service' : 'hold'
-        status_note = pass ? null : `Defect found on re-inspection: ${defects.join(', ')}`
-        extra = pass ? { next_inspection_due: localDay(30) } : {}
-        ev = pass ? { tone: 'ok', title: `Tag ${tag.tag_no} re-inspected`, detail: 'Pass, safe to use' } : { tone: 'bad', title: `Tag ${tag.tag_no} failed re-inspection`, detail: `${defects.length} defect${defects.length === 1 ? '' : 's'}, do not use` }
+        status_note = pass ? null : `Defect found on ${first ? 'initial inspection' : 're-inspection'}: ${defects.join(', ')}`
+        extra = pass ? { next_inspection_due: localDay(30), ...(first && !tag.erected_on ? { erected_on: localDay() } : {}) } : {}
+        const what = first ? 'initial inspection' : 're-inspection'
+        ev = pass ? { tone: 'ok', title: `Tag ${tag.tag_no} ${first ? 'passed initial inspection' : 're-inspected'}`, detail: first ? 'Pass, ready for handover' : 'Pass, safe to use' } : { tone: 'bad', title: `Tag ${tag.tag_no} failed ${what}`, detail: `${defects.length} defect${defects.length === 1 ? '' : 's'}, do not use` }
+        if (first && pass) next = tag.projects?.job_no ? `handover/${tag.projects.job_no}/${tag.tag_no}` : null
       } else if (action === 'dismantle') {
         const cleared = yn.clean === true && yn.left === false && yn.safe === true
         const answers = { clean: yn.clean, material_left: yn.left, material_left_what: t('left_what') || null, safe_to_hand_back: yn.safe, notes: notes.trim() || null, photos }
@@ -156,14 +160,14 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
       const u = await supabase.from('scaffold_tags').update({ status, status_note, updated_at: new Date().toISOString(), ...extra }).eq('id', tag.id)
       if (u.error) throw new Error(u.error.message)
       await supabase.from('events').insert({ project_id: tag.project_id, kind: 'tag', tone: ev.tone, title: ev.title, detail: ev.detail })
-      onDone(); go(`tag/${tag.tag_no}`)
+      onDone(); go(next ?? `tag/${tag.tag_no}`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     }
     setBusy(false)
   }
 
-  const title = action === 'reinspect' ? 'Re-inspection' : action === 'dismantle' ? 'Dismantle check' : 'Out of service'
+  const title = action === 'initial' ? 'Initial inspection' : action === 'reinspect' ? 'Re-inspection' : action === 'dismantle' ? 'Dismantle check' : 'Out of service'
   return (
     <div className="card" style={{ marginBottom: 16, borderColor: action === 'out-of-service' ? 'var(--bad)' : 'var(--acc)' }}>
       <div className="head" style={{ marginBottom: 4 }}>
@@ -172,7 +176,8 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
       </div>
       <p className="muted small">{tag.location} · {tag.scaffold_type} · {tag.duty}</p>
 
-      {action === 'reinspect' && <>
+      {(action === 'reinspect' || action === 'initial') && <>
+        {action === 'initial' && <p className="small" style={{ marginTop: 8 }}>The first inspection before the scaffold is handed over. A pass puts the tag in service and takes you to the handover.</p>}
         <p className="small t-warn" style={{ marginTop: 8 }}><span aria-hidden="true">!</span> Placeholder checklist, compliance officer to confirm.</p>
         <p className="muted small">Answer every zone. A defect needs a note. N/A needs a reason. Any defect puts the tag on hold.</p>
         {ZONES.map((z, i) => {
