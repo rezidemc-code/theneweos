@@ -280,3 +280,28 @@ textarea.field { font: inherit; line-height: 1.5 }
 .clients-fold { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); cursor: pointer; min-height: 48px; padding: 4px 0; margin-bottom: 10px; text-align: left; font: inherit }
 .clients-fold:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px }
 .fold-chev { display: inline-block; width: 18px; color: var(--muted) }
+
+/* Weekly crew schedule (HR-REG-0017 layout) */
+.sch { display: grid; grid-template-columns: 200px 1fr 200px; gap: 12px; align-items: start; }
+.sch-side { position: sticky; top: 76px; max-height: calc(100vh - 100px); overflow: auto; padding: 14px; }
+.sch-side h3 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; }
+.sch-glabel { font-weight: 700; margin: 10px 0 4px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-size: 12px; }
+.sch-pline { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; color: inherit; text-decoration: none; }
+.sch-week { display: grid; grid-template-columns: repeat(7, minmax(180px, 1fr)); gap: 8px; overflow-x: auto; }
+.sch-dayhead { font-weight: 700; padding: 8px 10px; border-bottom: 2px solid var(--line, #2a2f2b); margin-bottom: 8px; position: sticky; top: 0; background: var(--card); z-index: 1; }
+.sch-dayhead.today { border-bottom-color: var(--neon, #39ff88); }
+.sch-block { border: 1px solid var(--line, #2a2f2b); border-radius: 10px; padding: 8px; margin-bottom: 8px; background: var(--card); }
+.sch-job { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line, #2a2f2b); }
+.sch-person { display: flex; align-items: center; gap: 6px; min-height: 48px; }
+.sch-person .field { min-height: 40px; margin-top: 0; padding: 4px 6px; }
+.sch-name { flex: 1; font-size: 14px; }
+.sch-x { min-width: 40px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line, #2a2f2b); background: transparent; color: inherit; cursor: pointer; }
+.sch-add { min-height: 44px; margin-top: 6px; width: 100%; }
+.sch-daytabs { display: none; margin-bottom: 10px; }
+@media (max-width: 1100px) { .sch { grid-template-columns: 1fr; } .sch-side { position: static; max-height: none; } .sch-side:last-child { order: 3; } }
+@media (max-width: 760px) {
+  .sch-daytabs { display: flex; overflow-x: auto; flex-wrap: nowrap; }
+  .sch-week { grid-template-columns: 1fr; }
+  .sch-col { display: none; } .sch-col.on { display: block; }
+  .sch-side:first-child { order: 2; }
+}
