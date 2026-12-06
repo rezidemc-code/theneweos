@@ -21,6 +21,7 @@ export interface Request {
 export interface Load {
   id?: string; request_id: string; load_no: number; truck: string; mass_kg: number; lines: LoadLine[]
   driver_name: string | null; yard_signed_by: string | null; site_signed_by: string | null; dispatched_at: string | null; delivered_at: string | null
+  deliver_on?: string | null; deliver_time?: string | null
 }
 export interface LoadLine { code: string; description: string; group: string; qty: number; unit_kg: number | null; kg: number | null }
 

@@ -232,6 +232,7 @@ function RequestPage({ refNo, role, me }: { refNo: string; role: Role | null; me
   const sMap = useMemo(() => new Map((stock.data ?? []).map(s => [s.code, s])), [stock.data])
   const [edit, setEdit] = useState<Record<string, number>>({})
   const [truck, setTruck] = useState('hiab_10t')
+  const [slot, setSlot] = useState<{ on: string; time: string } | null>(null)
   const [drivers, setDrivers] = useState<Record<number, string>>({})
   const [msg, setMsg] = useState<{ tone: string; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -278,11 +279,17 @@ function RequestPage({ refNo, role, me }: { refNo: string; role: Role | null; me
     await event(title ?? (STATUS[r.kind][status]?.[0] ?? status).toLowerCase(), status === 'cancelled' ? 'warn' : 'ok')
     setTick(t => t + 1)
   }
+  const setLoad = async (ld: Load, p: Partial<Load>) => {
+    const e = await supabase.from('dispatch_loads').update(p).eq('id', ld.id!)
+    if (e.error) bad(e.error.message); else setTick(t => t + 1)
+  }
   const doPlan = async () => {
     setBusy(true); setMsg(null)
     try {
       const fresh = lines.map(l => ({ ...l, qty_picked: edit[l.id!] ?? l.qty_picked }))
       const plan = planLoads(fresh, sMap, truck, r.id)
+      const when = { deliver_on: (slot?.on ?? r.needed_on) || null, deliver_time: slot?.time || null }
+      plan.loads = plan.loads.map(l => ({ ...l, ...when }))
       const keep = Math.max(plan.loads.length, loadsQ.data?.length ?? 0)
       const rows = Array.from({ length: keep }, (_, i) => plan.loads[i] ?? { request_id: r.id, load_no: i + 1, truck, mass_kg: 0, lines: [], driver_name: null, yard_signed_by: null, site_signed_by: null, dispatched_at: null, delivered_at: null })
       const up = await supabase.from('dispatch_loads').upsert(rows.map(({ id: _id, ...x }) => x), { onConflict: 'request_id,load_no' })
@@ -376,19 +383,28 @@ function RequestPage({ refNo, role, me }: { refNo: string; role: Role | null; me
           <div><h2>Truck loads and dispatch dockets</h2><p className="muted small">Packed in erection order, base kit first, whole pieces, up to the load size (10 t hiab 8 t, 3 t truck 2.5 t). A load is one stage.</p></div>
           {loads.length > 0 && <a className="btn" href={`#/yard/docket/${r.ref}`} style={{ display: 'inline-flex', alignItems: 'center' }}>Dispatch dockets (A4)</a>}
         </div>
-        {(r.status === 'picking' || r.status === 'picked') && isYard(role) && <div className="chips" style={{ marginBottom: 10 }}>
-          {Object.entries(TRUCKS).map(([k, t]) => <button key={k} className={`chip ${truck === k ? 'on' : ''}`} aria-pressed={truck === k} style={{ minHeight: 48 }} onClick={() => setTruck(k)}>{t.label} · {t.t} t</button>)}
+        {(r.status === 'picking' || r.status === 'picked') && isYard(role) && <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end', marginBottom: 10 }}>
+          <div><p className="small">Truck type</p><div className="chips">{Object.entries(TRUCKS).map(([k, t]) => <button key={k} className={`chip ${truck === k ? 'on' : ''}`} aria-pressed={truck === k} style={{ minHeight: 48 }} onClick={() => setTruck(k)}>{t.label} · {t.t} t</button>)}</div></div>
+          <label className="small">Delivery date<input className="field" type="date" value={slot?.on ?? r.needed_on ?? ''} onChange={e => setSlot({ on: e.target.value, time: slot?.time ?? '' })} /></label>
+          <label className="small">Delivery time<input className="field" type="time" step={900} value={slot?.time ?? ''} onChange={e => setSlot({ on: slot?.on ?? r.needed_on ?? '', time: e.target.value })} /></label>
           <button className="btn primary" disabled={busy} onClick={doPlan}>{loads.length ? 'Re-plan loads' : 'Plan loads'}</button>
         </div>}
+        {(r.status === 'picking' || r.status === 'picked') && isYard(role) && loads.length > 0 && <p className="muted small" style={{ marginBottom: 8 }}>Each load can have its own date, time and truck below. Changing a load's truck does not move gear between loads: re-plan if a load goes over its size.</p>}
         {loads.length === 0 ? <p className="muted small">No loads planned yet.</p> : <table>
-          <thead><tr><th>Load</th><th>Truck</th><th>Carries</th><th>Mass</th><th>Fill</th><th>Driver</th><th>Status</th></tr></thead>
+          <thead><tr><th>Load</th><th>Truck</th><th>Delivery</th><th>Carries</th><th>Mass</th><th>Fill</th><th>Driver</th><th>Status</th></tr></thead>
           <tbody>{loads.map(ld => {
             const cap = (TRUCKS[ld.truck]?.t ?? 8) * 1000
             return <tr key={ld.load_no}>
-              <td className="num"><b>{ld.load_no} of {loads.length}</b></td><td className="small">{TRUCKS[ld.truck]?.label ?? ld.truck}</td>
+              <td className="num"><b>{ld.load_no} of {loads.length}</b></td>
+              <td className="small">{r.status === 'picked' || r.status === 'picking' ? isYard(role) ? <select className="field" style={{ marginTop: 0, minHeight: 44 }} aria-label={`Truck for load ${ld.load_no}`} value={ld.truck} onChange={e => setLoad(ld, { truck: e.target.value })}>
+                {Object.entries(TRUCKS).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</select> : TRUCKS[ld.truck]?.label : TRUCKS[ld.truck]?.label ?? ld.truck}</td>
+              <td className="small">{(r.status === 'picked' || r.status === 'picking') && isYard(role) ? <span style={{ display: 'flex', gap: 6 }}>
+                <input className="field" style={{ marginTop: 0, minHeight: 44 }} type="date" aria-label={`Delivery date load ${ld.load_no}`} value={ld.deliver_on ?? ''} onChange={e => setLoad(ld, { deliver_on: e.target.value || null })} />
+                <input className="field" style={{ marginTop: 0, minHeight: 44, width: 110 }} type="time" step={900} aria-label={`Delivery time load ${ld.load_no}`} value={ld.deliver_time?.slice(0, 5) ?? ''} onChange={e => setLoad(ld, { deliver_time: e.target.value || null })} /></span>
+                : <span className="num">{slotText(ld)}</span>}</td>
               <td className="small">{[...new Set(ld.lines.map(x => x.group))].join(', ')}</td>
               <td className="num">{tonnes(ld.mass_kg)}</td>
-              <td style={{ minWidth: 100 }}><div className="meter"><i style={{ width: `${Math.min(100, ld.mass_kg / cap * 100)}%` }} /></div><span className="small num">{Math.round(ld.mass_kg / cap * 100)}%</span></td>
+              <td style={{ minWidth: 100 }}><div className="meter"><i style={{ width: `${Math.min(100, ld.mass_kg / cap * 100)}%` }} /></div><span className={`small num ${ld.mass_kg > cap ? 't-bad' : ''}`}>{ld.mass_kg > cap ? '✕ over, ' : ''}{Math.round(ld.mass_kg / cap * 100)}%</span></td>
               <td>{r.status === 'picked' && isYard(role) ? <input className="field" style={{ marginTop: 0 }} aria-label={`Driver load ${ld.load_no}`} placeholder="Driver name" value={drivers[ld.load_no] ?? ld.driver_name ?? ''} onChange={e => setDrivers(d => ({ ...d, [ld.load_no]: e.target.value }))} /> : <span className="small">{ld.driver_name ?? '-'}</span>}</td>
               <td>{ld.delivered_at ? <span className="status t-ok"><span aria-hidden="true">✓</span>Delivered</span> : ld.dispatched_at ? <span className="status t-info"><span aria-hidden="true">➜</span>On the road</span> : <span className="status t-info"><span aria-hidden="true">○</span>In the yard</span>}</td>
             </tr>
@@ -429,7 +445,7 @@ function Dockets({ refNo }: { refNo: string }) {
           <table className="cd-table" style={{ marginTop: 10 }}><tbody>
             <tr><td><b>Job</b></td><td>{proj?.name}</td><td><b>Job no.</b></td><td>{proj?.job_no}</td></tr>
             <tr><td><b>Client</b></td><td>{client?.name}</td><td><b>Request</b></td><td>{r.ref}{r.quote_no ? ` · ${r.quote_no}` : ''}</td></tr>
-            <tr><td><b>Stage</b></td><td>Stage {r.stage}</td><td><b>Dispatch date</b></td><td>{ld.dispatched_at ? new Date(ld.dispatched_at).toLocaleDateString('en-AU') : ''}</td></tr>
+            <tr><td><b>Stage</b></td><td>Stage {r.stage}</td><td><b>Deliver</b></td><td>{slotText(ld)}{ld.dispatched_at ? ` · dispatched ${new Date(ld.dispatched_at).toLocaleDateString('en-AU')}` : ''}</td></tr>
             <tr><td><b>Truck</b></td><td>{TRUCKS[ld.truck]?.label}, {TRUCKS[ld.truck]?.t} t load size</td><td><b>Load mass</b></td><td><b>{tonnes(ld.mass_kg)}</b> ({Math.round(ld.mass_kg / cap * 100)}% of load size)</td></tr>
             <tr><td><b>From</b></td><td>ETA yard</td><td><b>Deliver to</b></td><td>{r.site}</td></tr>
             <tr><td><b>Carries</b></td><td colSpan={3}>{groups.join(', ')}</td></tr>
@@ -578,6 +594,8 @@ export function MaterialOnSite({ project, role }: { project: { id: string; job_n
     </div>
   )
 }
+
+const slotText = (ld: Load) => ld.deliver_on ? `${new Date(ld.deliver_on + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}${ld.deliver_time ? `, ${ld.deliver_time.slice(0, 5)}` : ''}` : 'Not set'
 
 // ---------------------------------------------------------------- planner, its own section (AV, 6 Dec 2026)
 export function PlannerPage({ sub, role }: { sub?: string; role: Role | null }) {
