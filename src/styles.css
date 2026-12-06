@@ -365,3 +365,9 @@ textarea.field { font: inherit; line-height: 1.5 }
 .users-tbl td, .users-tbl th { padding: 4px 10px; font-size: 13px; }
 .users-tbl .field, .users-tbl .btn, .users-tbl select { min-height: 40px; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
 .users-tbl .status { font-size: 12px; }
+
+/* Drop-down selectors that replace chip rows */
+.pickers { display: flex; gap: 12px; flex-wrap: wrap; align-items: end }
+.picker { display: grid; gap: 2px; min-width: 200px }
+.picker .field { margin-top: 0; cursor: pointer }
+@media (max-width: 700px) { .pickers { width: 100% } .picker { flex: 1 1 100%; min-width: 0 } }
