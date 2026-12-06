@@ -1,18 +1,27 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, type Profile } from './lib/supabase'
 import { useRoute } from './lib/route'
 import { TopNav } from './components/TopNav'
 import { Home } from './pages/Home'
-import { Projects, ProjectPage } from './pages/Projects'
-import { Tags, TagPage, PublicTag } from './pages/Tags'
-import { HsePage } from './pages/Hse'
 import { Pending, SignIn } from './pages/Other'
-import { Clients, ClientPage } from './pages/Clients'
-import { QuotesPage } from './pages/Quotes'
-import { PlannerPage, YardPage } from './pages/Yard'
-import { HandoverPage } from './components/Handover'
-import { AcceptQuote } from './pages/AcceptQuote'
+
+// Every page except Home loads on demand, so the first paint on a site phone stays small
+const pick = <K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, name: K) => lazy(() => load().then(m => ({ default: m[name] })))
+const Projects = pick(() => import('./pages/Projects'), 'Projects')
+const ProjectPage = pick(() => import('./pages/Projects'), 'ProjectPage')
+const Tags = pick(() => import('./pages/Tags'), 'Tags')
+const TagPage = pick(() => import('./pages/Tags'), 'TagPage')
+const PublicTag = pick(() => import('./pages/Tags'), 'PublicTag')
+const HsePage = pick(() => import('./pages/Hse'), 'HsePage')
+const Clients = pick(() => import('./pages/Clients'), 'Clients')
+const ClientPage = pick(() => import('./pages/Clients'), 'ClientPage')
+const QuotesPage = pick(() => import('./pages/Quotes'), 'QuotesPage')
+const PlannerPage = pick(() => import('./pages/Yard'), 'PlannerPage')
+const YardPage = pick(() => import('./pages/Yard'), 'YardPage')
+const HandoverPage = pick(() => import('./components/Handover'), 'HandoverPage')
+const AcceptQuote = pick(() => import('./pages/AcceptQuote'), 'AcceptQuote')
+const Wait = () => <div className="center muted">Loading…</div>
 
 export default function App() {
   const [theme, setTheme] = useState(() => { const t = localStorage.getItem('eos-theme'); return !t || t === 'green' ? 'black' : t })
@@ -33,8 +42,8 @@ export default function App() {
   }, [session])
 
   // Public QR page works without sign-in
-  if (page === 't' && arg) return <PublicTag tagNo={decodeURIComponent(arg)} />
-  if (page === 'q' && arg) return <AcceptQuote token={arg} />
+  if (page === 't' && arg) return <Suspense fallback={<Wait />}><PublicTag tagNo={decodeURIComponent(arg)} /></Suspense>
+  if (page === 'q' && arg) return <Suspense fallback={<Wait />}><AcceptQuote token={arg} /></Suspense>
   if (session === undefined) return <div className="center muted">Loading…</div>
   if (!session) return <SignIn />
   if (profileError) return <div className="center"><div className="card auth"><h2>Could not load your account</h2><p className="muted small">{profileError}</p><button className="btn" onClick={() => supabase.auth.signOut()}>Sign out</button></div></div>
@@ -56,5 +65,5 @@ export default function App() {
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }
-  return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} />{body}</>
+  return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} /><Suspense fallback={<Wait />}>{body}</Suspense></>
 }

@@ -1,4 +1,4 @@
-import JSZip from 'jszip'
+const zipLib = async () => (await import('jszip')).default
 import { supabase } from './supabase'
 
 // Yard logic. Stock codes, unit kg, ticket cells and truck load sizes come from the ETA estimating plugin
@@ -135,7 +135,7 @@ const excelDate = (d: string) => Math.round((Date.parse(d + 'T00:00:00Z') - Date
 export async function pickingSlip(picks: { code: string; qty: number }[], stock: Map<string, Stock>, header: { quote?: string; job_no: string; customer: string; site: string; date: string }) {
   const dl = await supabase.storage.from('project-files').download(TEMPLATE_PATH)
   if (dl.error || !dl.data) throw new Error('The picking slip template is not uploaded yet. Upload it under Yard, Stock.')
-  const zip = await JSZip.loadAsync(await dl.data.arrayBuffer())
+  const zip = await (await zipLib()).loadAsync(await dl.data.arrayBuffer())
   const s1f = zip.file('xl/worksheets/sheet1.xml'), wbf = zip.file('xl/workbook.xml')
   if (!s1f || !wbf) throw new Error('The template does not look like the ETA picking slip.')
   let s1 = await s1f.async('string')
@@ -170,7 +170,7 @@ export async function xlsx(sheet: string, rows: (string | number | null)[][]) {
     if (v == null || v === '') return ''
     return typeof v === 'number' ? `<c r="${ref}"${ri === 0 ? ' s="1"' : ''}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${ri === 0 ? ' s="1"' : ''}><is><t xml:space="preserve">${esc(v)}</t></is></c>`
   }).join('')}</row>`).join('')
-  const z = new JSZip()
+  const z = new (await zipLib())()
   z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')
   z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
   z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${esc(sheet.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`)
