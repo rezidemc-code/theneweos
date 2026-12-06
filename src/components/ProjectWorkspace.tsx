@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
+import { removeRow } from '../lib/safe'
+import { sendOrQueue } from '../lib/outbox'
 import { useQuery } from '../lib/useQuery'
 import { day, money } from '../lib/format'
 import { go } from '../lib/route'
@@ -23,7 +25,7 @@ export function DesignFiles({ project, role, me }: { project: Proj; role: Role |
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const docs = useQuery<DocRow[]>(() => supabase.from('project_documents').select('*').eq('project_id', project.id).is('category', null).order('created_at', { ascending: false }), [project.id, tick])
+  const docs = useQuery<DocRow[]>(() => supabase.from('project_documents').select('*').is('deleted_at', null).eq('project_id', project.id).is('category', null).order('created_at', { ascending: false }), [project.id, tick])
 
   const upload = async (files: FileList | null) => {
     if (!files?.length) return
@@ -46,9 +48,8 @@ export function DesignFiles({ project, role, me }: { project: Proj; role: Role |
   }
   const remove = async (d: DocRow) => {
     setErr(null)
-    const s = await supabase.storage.from('project-files').remove([d.path])
-    if (s.error) return setErr(s.error.message)
-    const r = await supabase.from('project_documents').delete().eq('id', d.id)
+    // The file stays in storage so a manager can restore the document
+    const r = await removeRow('project_documents', d.id)
     if (r.error) return setErr(r.error.message)
     setTick(t => t + 1)
   }
@@ -86,17 +87,28 @@ export function ScopeOfWorks({ project, role, me, onSaved }: { project: Proj; ro
   const [err, setErr] = useState<string | null>(null)
   const editable = isEditor(role)
   const dirty = text !== (project.scope_of_works ?? '')
-  const save = async () => {
+  const [clash, setClash] = useState<string | null>(null)
+  const [theirs, setTheirs] = useState<string>('')
+  const save = async (force = false) => {
     setState('saving'); setErr(null)
-    const r = await supabase.from('projects').update({ scope_of_works: text.trim() || null, scope_updated_at: new Date().toISOString(), scope_updated_by_name: me.name }).eq('id', project.id)
+    // Saves only if nobody else saved the scope since this page loaded (AV, 6 Dec 2026)
+    let q = supabase.from('projects').update({ scope_of_works: text.trim() || null, scope_updated_at: new Date().toISOString(), scope_updated_by_name: me.name }).eq('id', project.id)
+    if (!force) q = project.scope_updated_at ? q.eq('scope_updated_at', project.scope_updated_at) : q.is('scope_updated_at', null)
+    const r = await q.select('id')
     if (r.error) { setErr(r.error.message); setState('idle'); return }
-    setState('saved'); onSaved()
+    if (!r.data?.length) {
+      const cur = await supabase.from('projects').select('scope_of_works,scope_updated_at,scope_updated_by_name').eq('id', project.id).maybeSingle()
+      setTheirs(cur.data?.scope_of_works ?? '')
+      setClash(`${cur.data?.scope_updated_by_name ?? 'Someone else'} saved the scope${cur.data?.scope_updated_at ? ` at ${new Date(cur.data.scope_updated_at).toLocaleString('en-AU', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short' })}` : ''}, after you opened it. Saving now would overwrite their wording.`)
+      setState('idle'); return
+    }
+    setClash(null); setState('saved'); onSaved()
   }
   return (
     <div className="card">
       <div className="head" style={{ marginBottom: 4 }}>
         <h2>Scope of works</h2>
-        {editable && <button className="btn primary" disabled={!dirty || state === 'saving'} onClick={save}>{state === 'saving' ? 'Saving…' : 'Save scope'}</button>}
+        {editable && <button className="btn primary" disabled={!dirty || state === 'saving'} onClick={() => save()}>{state === 'saving' ? 'Saving…' : 'Save scope'}</button>}
       </div>
       <p className="muted small">
         {project.scope_updated_at ? `Last saved ${day(project.scope_updated_at)} by ${project.scope_updated_by_name ?? 'unknown'}` : 'Not written yet.'}
@@ -106,6 +118,13 @@ export function ScopeOfWorks({ project, role, me, onSaved }: { project: Proj; ro
         ? <textarea className="field" rows={8} style={{ width: '100%', marginTop: 8 }} value={text} onChange={e => { setText(e.target.value); setState('idle') }}
             placeholder="What ETA is supplying on this project: areas, scaffold types, duty, access, staging, exclusions." aria-label="Scope of works" />
         : <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{project.scope_of_works || <span className="muted">No scope written yet.</span>}</p>}
+      {clash && <div className="t-warn small" role="alert" style={{ marginTop: 8 }}>
+        <b>! Not saved yet.</b> {clash}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+          <button className="btn" onClick={() => { navigator.clipboard?.writeText(text).catch(() => {}); setText(theirs); onSaved(); setClash(null) }}>Copy mine, then load theirs</button>
+          <button className="btn" onClick={() => save(true)}>Save mine over theirs</button>
+        </div>
+      </div>}
       <Err text={err} />
     </div>
   )
@@ -123,7 +142,7 @@ export function ProjectQuotes({ project, role }: { project: Proj; role: Role | n
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const cards = useQuery<CardRow[]>(() => supabase.from('rate_cards').select('id,name,client_id,is_standard,project_id'), [tick])
-  const items = useQuery<ItemRow[]>(() => supabase.from('rate_card_items').select('*').order('sort'), [tick])
+  const items = useQuery<ItemRow[]>(() => supabase.from('rate_card_items').select('*').is('deleted_at', null).order('sort'), [tick])
   const quotes = useQuery<QuoteRow[]>(() => supabase.from('quotes').select('id,quote_no,kind,title,status,total,created_at').eq('project_id', project.id).order('created_at', { ascending: false }), [project.id])
   const all = cards.data ?? []
   const own = all.find(c => c.project_id === project.id)
@@ -210,7 +229,7 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
   const [armed, setArmed] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [f, setF] = useState({ kind: 'contract' as WR['kind'], description: '', hours: '', value: '', worked_on: localDay() })
-  const rows = useQuery<WR[]>(() => canWork(role) ? supabase.from('work_records').select('*').eq('project_id', project.id).order('worked_on', { ascending: false }) : none, [project.id, tick])
+  const rows = useQuery<WR[]>(() => canWork(role) ? supabase.from('work_records').select('*').is('deleted_at', null).eq('project_id', project.id).order('worked_on', { ascending: false }) : none, [project.id, tick])
   const editor = isEditor(role)
   if (!canWork(role)) return null
   const list = rows.data ?? []
@@ -220,17 +239,21 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
   const add = async () => {
     if (!f.description.trim()) return setErr('Add a description.')
     setErr(null)
-    const r = await supabase.from('work_records').insert({
-      project_id: project.id, kind: f.kind, description: f.description.trim(), worked_on: f.worked_on,
+    const row = {
+      id: crypto.randomUUID(), project_id: project.id, kind: f.kind, description: f.description.trim(), worked_on: f.worked_on,
       hours: f.hours === '' ? null : Number(f.hours), value: editor && f.value !== '' ? Number(f.value) : null, created_by_name: me.name,
-    })
-    if (r.error) return setErr(r.error.message)
+    }
+    // With no signal the record waits on this phone and sends by itself (AV, 6 Dec 2026)
+    let sent: boolean
+    try { sent = await sendOrQueue(me.id, { label: `Work record, ${row.description}`, steps: [{ table: 'work_records', insert: row }] }) }
+    catch (e) { return setErr(e instanceof Error ? e.message : String(e)) }
     setF({ ...f, description: '', hours: '', value: '' }); setAdding(false); setTick(t => t + 1)
+    if (!sent) setErr('No signal: saved on this phone. It sends by itself when signal returns.')
   }
   const removeRec = async (w: WR) => {
     if (armed !== w.id) { setArmed(w.id); return }
     setArmed(null)
-    const r = await supabase.from('work_records').delete().eq('id', w.id)
+    const r = await removeRow('work_records', w.id)
     if (r.error) setErr(r.error.message); else setTick(t => t + 1)
   }
   const togglePriced = async (w: WR) => {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
+import { removeRow, restoreRow } from '../lib/safe'
 import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
@@ -86,18 +87,23 @@ export function ClientPage({ id, role, me }: { id: string; role: Role | null; me
   const [msg, setMsg] = useState<string | null>(null)
   const refresh = () => setTick(t => t + 1)
   const c = useQuery<{ id: string; name: string }>(() => supabase.from('clients').select('id,name').eq('id', id).single(), [id])
-  const divs = useQuery<Division[]>(() => supabase.from('client_divisions').select('id,client_id,name').eq('client_id', id).order('name'), [id, tick])
+  const divs = useQuery<Division[]>(() => supabase.from('client_divisions').select('id,client_id,name').is('deleted_at', null).eq('client_id', id).order('name'), [id, tick])
   const projs = useQuery<ProjRow[]>(() => supabase.from('projects').select('id,job_no,name,status,built_pct,contract_value,approved_variations,client_division_id,sites(town)').eq('client_id', id).order('job_no'), [id, tick])
   const edit = canEdit(role)
 
   const addDivision = async (n: string) => {
     const name = n.trim(); if (!name) return
-    const { error } = await supabase.from('client_divisions').insert({ client_id: id, name })
+    let { error } = await supabase.from('client_divisions').insert({ client_id: id, name })
+    if (error?.code === '23505') {
+      // Same name was removed before: bring that one back, with its contacts and history
+      const old = await supabase.from('client_divisions').select('id').eq('client_id', id).eq('name', name).not('deleted_at', 'is', null).maybeSingle()
+      if (old.data) error = (await restoreRow('client_divisions', old.data.id)).error
+    }
     if (error) setMsg(error.code === '23505' ? `${name} already exists for this client.` : error.message)
     else { setMsg(null); setCustom(''); refresh() }
   }
   const removeDivision = async (d: Division) => {
-    const { error } = await supabase.from('client_divisions').delete().eq('id', d.id)
+    const { error } = await removeRow('client_divisions', d.id)
     if (error) setMsg(error.message); else refresh()
   }
   const moveProject = async (pid: string, did: string) => {

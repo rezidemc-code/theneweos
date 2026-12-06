@@ -21,6 +21,7 @@ export function UsersPage({ me }: { me: Profile }) {
   const [newPin, setNewPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [showAdd, setShowAdd] = useState(false)
   const call = async (body: Record<string, string>) => {
     setBusy(true); setMsg(null)
     const { data, error } = await supabase.functions.invoke('pin-admin', { body })
@@ -52,12 +53,13 @@ export function UsersPage({ me }: { me: Profile }) {
   const waiting = rows.filter(u => !u.role).length
   return (
     <div>
-      <div className="head"><div><h1>Users and roles</h1><p className="muted small">People appear here once they have signed up on EOS with their work email. Pick a role to let them in.</p></div></div>
+      <div className="head"><div><h1>Users and roles</h1><p className="muted small">People appear here once they have signed up on EOS with their work email. Pick a role to let them in.</p></div>
+        {!showAdd && <button className="btn primary" onClick={() => setShowAdd(true)}>＋ Add a person</button>}</div>
       {waiting > 0 && <div className="card t-warn" style={{ marginBottom: 12 }}>! {waiting} waiting for a role</div>}
       {msg && <div className={`card ${msg.ok ? 't-ok' : 't-bad'}`} role="status" style={{ marginBottom: 12 }}>{msg.ok ? '✓' : '✕'} {msg.text}</div>}
       {users.error && <div className="card t-bad">✕ Could not load users: {users.error}</div>}
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h2>Add a person</h2>
+      {showAdd && <div className="card" style={{ marginBottom: 16 }}>
+        <div className="head" style={{ marginBottom: 0 }}><h2>Add a person</h2><button className="btn" onClick={() => setShowAdd(false)}>Close</button></div>
         <p className="muted small">They sign in with their full name and the PIN you set here. No email needed. Tell them the PIN in person.</p>
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', marginTop: 10, alignItems: 'end' }}>
           <label className="small">Full name<input className="field" value={add.full_name} onChange={e => setAdd({ ...add, full_name: e.target.value })} placeholder="First and last name" /></label>
@@ -65,23 +67,23 @@ export function UsersPage({ me }: { me: Profile }) {
           <label className="small">PIN, 6 digits<input className="field num" type="password" inputMode="numeric" maxLength={6} value={add.pin} onChange={e => setAdd({ ...add, pin: e.target.value.replace(/\D/g, '') })} /></label>
           <label className="small">Work email (optional)<input className="field" type="email" value={add.email} onChange={e => setAdd({ ...add, email: e.target.value })} /></label>
           <button className="btn primary" disabled={busy || !add.full_name.trim() || !add.role || add.pin.length !== 6} onClick={async () => {
-            if (await call({ action: 'create', ...add })) { setMsg({ ok: true, text: `${add.full_name.trim()} can now sign in with their name and PIN.` }); setAdd({ full_name: '', role: '', pin: '', email: '' }); setTick(t => t + 1) }
+            if (await call({ action: 'create', ...add })) { setMsg({ ok: true, text: `${add.full_name.trim()} can now sign in with their name and PIN.` }); setAdd({ full_name: '', role: '', pin: '', email: '' }); setShowAdd(false); setTick(t => t + 1) }
           }}>{busy ? 'Saving…' : 'Add person'}</button>
         </div>
-      </div>
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
+      </div>}
+      <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table className="users-tbl">
         <thead><tr><th>Full name (used to sign in)</th><th>Email</th><th>Role</th><th>PIN</th><th /></tr></thead>
         <tbody>{rows.map(u => (
           <tr key={u.id}>
-            <td><input key={`${u.id}${u.full_name}`} className="field" style={{ minHeight: 48, marginTop: 0 }} defaultValue={u.full_name ?? ''} aria-label={`Full name for ${u.email}`} onBlur={e => rename(u, e.target.value)} />{u.id === me.id && <span className="muted small"> (you)</span>}</td>
+            <td><input key={`${u.id}${u.full_name}`} className="field" style={{ marginTop: 0 }} defaultValue={u.full_name ?? ''} aria-label={`Full name for ${u.email}`} onBlur={e => rename(u, e.target.value)} />{u.id === me.id && <span className="muted small"> (you)</span>}</td>
             <td className="small">{u.email.endsWith('@eos-pin.local') ? <span className="muted">No email, PIN only</span> : u.email}</td>
             <td>{u.id === me.id ? <span className="small">{ROLES.find(r => r.v === u.role)?.l}</span>
-              : <select className="field" style={{ minHeight: 48, marginTop: 0, maxWidth: 260, borderColor: u.role ? undefined : 'var(--warn)' }} value={u.role ?? ''} aria-label={`Role for ${u.full_name ?? u.email}`} onChange={e => setRole(u, e.target.value)}>
+              : <select className="field" style={{ marginTop: 0, maxWidth: 260, borderColor: u.role ? undefined : 'var(--warn)' }} value={u.role ?? ''} aria-label={`Role for ${u.full_name ?? u.email}`} onChange={e => setRole(u, e.target.value)}>
                 <option value="">No role (cannot see anything)</option>
                 {ROLES.map(r => <option key={r.v} value={r.v}>{r.l}: {r.d}</option>)}
               </select>}</td>
             <td>{pinFor === u.id
-              ? <span style={{ display: 'flex', gap: 6 }}><input className="field num" style={{ minHeight: 48, marginTop: 0, width: 110 }} type="password" inputMode="numeric" maxLength={6} placeholder="6 digits" aria-label={`New PIN for ${u.full_name ?? u.email}`} value={newPin} onChange={e => setNewPin(e.target.value.replace(/\D/g, ''))} />
+              ? <span style={{ display: 'flex', gap: 6 }}><input className="field num" style={{ marginTop: 0, width: 110 }} type="password" inputMode="numeric" maxLength={6} placeholder="6 digits" aria-label={`New PIN for ${u.full_name ?? u.email}`} value={newPin} onChange={e => setNewPin(e.target.value.replace(/\D/g, ''))} />
                 <button className="btn primary" disabled={busy || newPin.length !== 6} onClick={async () => { if (await call({ action: 'set_pin', user_id: u.id, pin: newPin })) { setMsg({ ok: true, text: `PIN set for ${u.full_name}. Tell them in person, not by text.` }); setPinFor(null); setNewPin(''); setTick(t => t + 1) } }}>Save</button>
                 <button className="btn" onClick={() => { setPinFor(null); setNewPin('') }}>Cancel</button></span>
               : <span>{u.pin_login ? <span className="status t-ok"><span aria-hidden="true">✓</span>PIN set</span> : <span className="muted small">None</span>}{' '}

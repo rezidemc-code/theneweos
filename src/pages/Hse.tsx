@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
+const HseDashboard = lazy(() => import('../components/HseDashboard').then(m => ({ default: m.HseDashboard })))
+import { openStoredPhoto } from '../lib/photo'
 import { useQuery } from '../lib/useQuery'
 import { ago, day } from '../lib/format'
 import { go } from '../lib/route'
@@ -64,6 +66,7 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
   const byRef = new Map(all.map(i => [i.id, i]))
   const showActions = tab === 'actions'
   const showTags = tab === 'scaffold'
+  const showStats = tab === 'stats'
 
   return (
     <main>
@@ -86,18 +89,19 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
 
       <div className="head" style={{ marginBottom: 10 }}>
         <div className="chips" role="tablist">
-          <a role="tab" aria-selected={!showActions && !showTags} className={`chip ${!showActions && !showTags ? 'on' : ''}`} href="#/hse" style={{ display: 'inline-flex', alignItems: 'center' }}>Register</a>
+          <a role="tab" aria-selected={showStats} className={`chip ${showStats ? 'on' : ''}`} href="#/hse/stats" style={{ display: 'inline-flex', alignItems: 'center' }}>Dashboard and TRIFR</a>
+          <a role="tab" aria-selected={!showActions && !showTags && !showStats} className={`chip ${!showActions && !showTags && !showStats ? 'on' : ''}`} href="#/hse" style={{ display: 'inline-flex', alignItems: 'center' }}>Register</a>
           <a role="tab" aria-selected={showTags} className={`chip ${showTags ? 'on' : ''}`} href="#/hse/scaffold" style={{ display: 'inline-flex', alignItems: 'center' }}>Scaffold tags</a>
           <a role="tab" aria-selected={showActions} className={`chip ${showActions ? 'on' : ''}`} href="#/hse/actions" style={{ display: 'inline-flex', alignItems: 'center' }}>Corrective actions{overdue.length ? ` · ${overdue.length} overdue` : ''}</a>
         </div>
-        {!showActions && !showTags && <div className="chips">
+        {!showActions && !showTags && !showStats && <div className="chips">
           {(['all', 'prestart', 'take5', 'hazard', 'incident', 'investigation'] as const).map(k => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === 'all' ? 'All' : KINDS[k].short}</button>)}
           <button className={`chip ${open ? 'on' : ''}`} aria-pressed={open} onClick={() => setOpen(!open)}>{open ? 'Open only' : 'Open and closed'}</button>
         </div>}
       </div>
       {(items.error || acts.error) && <div className="card t-bad">Could not load: {items.error ?? acts.error}</div>}
 
-      {!showActions && !showTags && <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      {!showActions && !showTags && !showStats && <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
         <table>
           <thead><tr><th>Ref</th><th>Type</th><th>What</th><th>Project</th><th>By</th><th>When</th><th>Risk</th><th>Status</th></tr></thead>
           <tbody>
@@ -117,6 +121,7 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
         </table>
       </div>}
 
+      {showStats && <Suspense fallback={<div className="card muted">Loading…</div>}><HseDashboard role={role} /></Suspense>}
       {showTags && <MasterTagRegister />}
       {showActions && <ActionsTable actions={acts.data ?? []} byId={byRef} role={role} />}
     </main>
@@ -195,7 +200,7 @@ function HseItem({ refNo, role }: { refNo: string; role: Role | null }) {
   const i = it.data
   const photos = (i.data.photos as string[] | undefined) ?? []
   const statements = (i.data.witness_statements as { name: string; path: string }[] | undefined) ?? []
-  const openPhoto = async (p: string) => { const r = await supabase.storage.from('project-files').createSignedUrl(p, 300); if (r.data) window.open(r.data.signedUrl, '_blank', 'noopener') }
+  const openPhoto = (p: string) => openStoredPhoto(p)
   const mgmt = isMgmt(role) || role === 'yard'
   const update = async (status: string) => {
     setErr(null)

@@ -1,5 +1,5 @@
-import { extOf, uploadAll } from '../lib/photo'
-import { useRef } from 'react'
+import { capPhotos, extOf, MAX_PHOTOS, uploadAll } from '../lib/photo'
+import { useRef, useState } from 'react'
 
 // Small building blocks shared by the HSE forms.
 
@@ -48,10 +48,11 @@ export function Multi({ options, value, onChange, label }: { options: readonly s
 
 export function PhotoPicker({ files, setFiles }: { files: File[]; setFiles: (f: File[]) => void }) {
   const ref = useRef<HTMLInputElement>(null)
+  const [capNote, setCapNote] = useState<string | null>(null)
   return (
     <>
       <input ref={ref} type="file" accept="image/*" capture="environment" multiple hidden aria-label="Add photos"
-        onChange={e => { setFiles([...files, ...Array.from(e.target.files ?? [])]); if (ref.current) ref.current.value = '' }} />
+        onChange={e => { const [next, note] = capPhotos(files, Array.from(e.target.files ?? [])); setFiles(next); setCapNote(note); if (ref.current) ref.current.value = '' }} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {files.map((f, i) => (
           <div key={i} style={{ position: 'relative' }}>
@@ -60,8 +61,9 @@ export function PhotoPicker({ files, setFiles }: { files: File[]; setFiles: (f: 
               style={{ position: 'absolute', top: -8, right: -8, minHeight: 32, width: 32, padding: 0, borderRadius: 99 }}>✕</button>
           </div>
         ))}
-        <button type="button" className="btn" style={{ minHeight: 96, width: 96 }} onClick={() => ref.current?.click()}>＋ Photo</button>
+        {files.length < MAX_PHOTOS && <button type="button" className="btn" style={{ minHeight: 96, width: 96 }} onClick={() => ref.current?.click()}>＋ Photo</button>}
       </div>
+      {capNote && <p className="small t-warn" role="status" style={{ marginTop: 6 }}>! {capNote}</p>}
     </>
   )
 }

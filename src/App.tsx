@@ -1,5 +1,6 @@
 import { setCacheUser } from './lib/useQuery'
 import { idbGet, idbPut } from './lib/local'
+import { setActor } from './lib/safe'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, type Profile } from './lib/supabase'
@@ -29,6 +30,7 @@ const Overview = pick(() => import('./pages/Overview'), 'Overview')
 const BdPage = pick(() => import('./pages/Bd'), 'BdPage')
 const UsersPage = pick(() => import('./pages/Users'), 'UsersPage')
 const CommercialPage = pick(() => import('./pages/CommercialHub'), 'CommercialPage')
+const HistoryPage = pick(() => import('./pages/History'), 'HistoryPage')
 const WalkMode = pick(() => import('./components/Runs'), 'WalkMode')
 const Wait = () => <div className="center muted">Loading…</div>
 
@@ -57,6 +59,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
   const [page, arg, ...rest] = useRoute()
+  useEffect(() => { setActor(profile ? { id: profile.id, name: profile.full_name ?? profile.email } : null) }, [profile])
 
   useEffect(() => { document.documentElement.dataset.theme = page === 'q' ? 'white' : theme; localStorage.setItem('eos-theme', theme) }, [theme, page])
   useEffect(() => {
@@ -94,6 +97,7 @@ export default function App() {
     case 'overview': body = <Overview sub={arg} />; break
     case 'users': body = <UsersPage me={profile} />; break
     case 'commercial': body = <CommercialPage sub={arg} role={profile.role} />; break
+    case 'history': body = <HistoryPage sub={arg} role={profile.role} />; break
     case 'clients': body = <Clients role={profile.role} />; break
     case 'client': body = <ClientPage id={arg ?? ''} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'projects': body = <Projects role={profile.role} />; break

@@ -6,7 +6,45 @@ import { useEffect, useState } from 'react'
 import { idbDel, idbEntries, idbPut } from './local'
 import type { TagJob } from '../components/TagActions'
 
-export interface Queued { job: TagJob; queuedAt: string; tries: number; lastError?: string }
+// A generic queued write (AV, 6 Dec 2026: pre-starts, dockets and work records also wait for signal).
+// Each step is safe to repeat: inserts carry their own id and skip if it already landed, and finished
+// steps are dropped from the queue, so a retry never doubles a record.
+export interface Step { table: string; insert?: Record<string, unknown>; update?: Record<string, unknown>; eq?: Record<string, string> }
+export interface Op { label: string; steps: Step[] }
+export interface Queued { job?: TagJob; op?: Op; queuedAt: string; tries: number; lastError?: string }
+
+export async function enqueueOp(userId: string, op: Op) {
+  const at = new Date().toISOString()
+  const ok = await idbPut('outbox', `${userId}:op:${at}:${Math.random().toString(36).slice(2, 8)}`, { op, queuedAt: at, tries: 0 } satisfies Queued)
+  if (!ok) throw new Error('This phone would not save it. Write it down and call your supervisor.')
+  ping()
+}
+
+// Runs the steps now if there is signal; if the network fails, queues what is left. Returns true if sent now.
+export async function sendOrQueue(userId: string, op: Op): Promise<boolean> {
+  if (!navigator.onLine) { await enqueueOp(userId, op); return false }
+  try { await runOp(op); return true }
+  catch (e) {
+    if (e instanceof NetErr) { await enqueueOp(userId, op); return false }
+    throw e
+  }
+}
+
+class NetErr extends Error {}
+async function runOp(op: Op, onStep?: (left: Step[]) => Promise<void>) {
+  const { supabase } = await import('./supabase')
+  while (op.steps.length) {
+    const st = op.steps[0]
+    let r
+    try {
+      r = st.insert ? await supabase.from(st.table).upsert(st.insert, { onConflict: 'id', ignoreDuplicates: true })
+        : await Object.entries(st.eq ?? {}).reduce((q, [k, v]) => q.eq(k, v), supabase.from(st.table).update(st.update ?? {}))
+    } catch { throw new NetErr('No signal') }
+    if (r.error) { if (/fetch|network/i.test(r.error.message)) throw new NetErr(r.error.message); throw new Error(r.error.message) }
+    op.steps = op.steps.slice(1)
+    if (onStep) await onStep(op.steps)
+  }
+}
 
 const ping = () => dispatchEvent(new CustomEvent('eos-outbox'))
 
@@ -30,8 +68,13 @@ export async function syncOutbox(userId: string) {
     const items = (await pending(userId)).sort((a, b) => a[1].queuedAt.localeCompare(b[1].queuedAt))
     for (const [key, q] of items) {
       try {
-        const r = await runTagAction(q.job)
-        await idbDel('outbox', key); sent++; if (r.held) held++
+        if (q.op) {
+          await runOp(q.op, left => idbPut('outbox', key, { ...q, op: { ...q.op!, steps: left } }).then(() => undefined))
+          await idbDel('outbox', key); sent++
+        } else if (q.job) {
+          const r = await runTagAction(q.job)
+          await idbDel('outbox', key); sent++; if (r.held) held++
+        }
       } catch (e) {
         failed++
         await idbPut('outbox', key, { ...q, tries: q.tries + 1, lastError: e instanceof Error ? e.message : String(e) })

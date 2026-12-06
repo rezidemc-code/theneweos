@@ -106,7 +106,7 @@ export function HandoverPage({ jobNo, tagNo, role, me }: { jobNo: string; tagNo?
   const tags = useQuery<TagRow[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id, tick])
   const ids = (tags.data ?? []).map(t => t.id)
   const insp = useQuery<Insp[]>(() => ids.length ? supabase.from('inspections').select('*').in('tag_id', ids).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [ids.join(',')])
-  const docs = useQuery<{ name: string; kind: string; created_at: string }[]>(() => p.data ? supabase.from('project_documents').select('name,kind,created_at').eq('project_id', p.data.id).is('category', null).order('created_at') : Promise.resolve({ data: [], error: null }), [p.data?.id])
+  const docs = useQuery<{ name: string; kind: string; created_at: string }[]>(() => p.data ? supabase.from('project_documents').select('name,kind,created_at').is('deleted_at', null).eq('project_id', p.data.id).is('category', null).order('created_at') : Promise.resolve({ data: [], error: null }), [p.data?.id])
   if (!p.data) return <main><p className="muted">{p.loading ? 'Loading…' : `Project ${jobNo} not found.`}</p></main>
   const pr = p.data
   const all = (tags.data ?? []).filter(t => t.status !== 'dismantled')
@@ -293,7 +293,7 @@ export function MasterTagRegister() {
 // ---------------------------------------------------------------- send to client or save the PDF (AV, 6 Dec 2026)
 function SendToClient({ pr, tagNo, me }: { pr: Proj; tagNo?: string; me: Me }) {
   const contacts = useQuery<{ name: string; email: string | null; is_current: boolean; client_divisions: { name: string } | null }[]>(
-    () => supabase.from('division_contacts').select('name,email,is_current,client_divisions!inner(client_id,name)').eq('client_divisions.client_id', pr.client_id), [pr.client_id])
+    () => supabase.from('division_contacts').select('name,email,is_current,client_divisions!inner(client_id,name)').is('deleted_at', null).eq('client_divisions.client_id', pr.client_id), [pr.client_id])
   const withEmail = (contacts.data ?? []).filter(c => c.email)
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState<'' | 'pdf' | 'send'>('')

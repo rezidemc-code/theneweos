@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
+import { removeRow } from '../lib/safe'
 import { useQuery } from '../lib/useQuery'
 import { day, money } from '../lib/format'
 import { go } from '../lib/route'
@@ -108,7 +109,7 @@ function RatesCard({ editor }: { editor: boolean }) {
   const [msg, setMsg] = useState<string | null>(null)
   const [newClient, setNewClient] = useState('')
   const cards = useQuery<Card[]>(() => supabase.from('rate_cards').select('*, clients(name), projects(job_no,name)').order('is_standard', { ascending: false }).order('name'), [tick])
-  const items = useQuery<CardItem[]>(() => supabase.from('rate_card_items').select('*').order('sort'), [tick])
+  const items = useQuery<CardItem[]>(() => supabase.from('rate_card_items').select('*').is('deleted_at', null).order('sort'), [tick])
   const clients = useQuery<{ id: string; name: string }[]>(() => supabase.from('clients').select('id,name').order('name'))
   const card = (cards.data ?? []).find(c => c.id === sel) ?? (cards.data ?? [])[0]
   const ci = (items.data ?? []).filter(i => i.card_id === card?.id)
@@ -134,7 +135,7 @@ function RatesCard({ editor }: { editor: boolean }) {
 
   const update = async (id: string, p: Partial<CardItem>) => fail((await supabase.from('rate_card_items').update(p).eq('id', id)).error)
   const addItem = async () => card && fail((await supabase.from('rate_card_items').insert({ card_id: card.id, category: 'Other', description: 'New item', unit: 'each', rate: null, sort: ci.length + 1 })).error)
-  const removeItem = async (id: string) => fail((await supabase.from('rate_card_items').delete().eq('id', id)).error)
+  const removeItem = async (id: string) => fail((await removeRow('rate_card_items', id)).error)
   const newClientCard = async () => {
     const cl = (clients.data ?? []).find(c => c.id === newClient); if (!cl) return
     const std = (cards.data ?? []).find(c => c.is_standard)
