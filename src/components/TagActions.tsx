@@ -142,7 +142,12 @@ export async function runTagAction({ action, tag, me, zones, yn, txt, notes, fil
 export function TagAction({ action, tag, me, onDone, after }: { action: Action; tag: Tag; me: Me; onDone: () => void; after?: () => void }) {
   const [zones, setZones] = useState<Record<string, { a: ZoneAns | null; note: string }>>(() => Object.fromEntries(ZONES.map(z => [z, { a: null, note: '' }])))
   const [yn, setYn] = useState<Record<string, boolean | null>>({})
-  const [txt, setTxt] = useState<Record<string, string>>({})
+  // S05: the reason typed in the phone's More actions sheet carries into the form
+  const [txt, setTxt] = useState<Record<string, string>>(() => {
+    if (action !== 'out-of-service') return {} as Record<string, string>
+    const k = `eos-oos-why:${tag.tag_no}`, why = sessionStorage.getItem(k); sessionStorage.removeItem(k)
+    return (why ? { why } : {}) as Record<string, string>
+  })
   const [notes, setNotes] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [attest, setAttest] = useState(false)

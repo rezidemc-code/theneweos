@@ -449,3 +449,15 @@ details[open] > summary .muted.small { display: none }
   .tfilter { position: sticky; top: 64px; z-index: 6; display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0 10px; margin-bottom: 8px; background: var(--bg) }
   .tfilter .picker { min-width: 0 } .tfilter .field { margin-top: 2px; min-height: 48px } .tfilter > input { grid-column: 1 / -1 }
 }
+
+/* ---------- S05: tag action dock, phones only ---------- */
+.sheet-list { display: grid; gap: 8px } .sheet-list .btn { display: flex; align-items: center; justify-content: center; gap: 8px }
+.dock-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px }
+.dock-row .btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.dock-danger { border-color: var(--bad) }
+@media (max-width: 700px) {
+  .dock { position: fixed; left: 0; right: 0; bottom: var(--bottom-bar); z-index: 25; display: grid !important; gap: 8px; padding: 10px 12px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line) }
+  .dock-main { display: flex; align-items: center; justify-content: center; width: 100% }
+  main.has-dock { padding-bottom: 150px }
+  body:has(input:focus, textarea:focus, select:focus) .dock { display: none !important }
+}
