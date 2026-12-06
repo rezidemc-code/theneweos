@@ -39,7 +39,7 @@ const useClients = () => useQuery<Client[]>(() => supabase.from('clients').selec
 const REQ_SELECT = '*, material_request_lines(*)'
 
 function Tabs({ tab }: { tab: string }) {
-  const t = [['', 'Requests'], ['stock', 'Stock'], ['planner', 'Planner'], ['crew', 'Crew register']]
+  const t = [['', 'Requests'], ['stock', 'Stock']]
   return <div className="chips" role="tablist" style={{ marginBottom: 16 }}>
     {t.map(([k, l]) => <a key={k} role="tab" aria-selected={tab === k} className={`chip ${tab === k ? 'on' : ''}`} href={`#/yard${k ? '/' + k : ''}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }}>{l}</a>)}
   </div>
@@ -51,9 +51,9 @@ export function YardPage({ sub, arg, role, me }: { sub?: string; arg?: string; r
   if (sub === 'docket' && arg) return <Dockets refNo={decodeURIComponent(arg)} />
   return (
     <main>
-      <div className="head"><div><h1>Yard</h1><p className="muted small">Material orders, picking slips, truck loads, dispatch dockets, returns, stock, the planner and the crew register.</p></div></div>
-      <Tabs tab={sub === 'stock' || sub === 'planner' || sub === 'crew' ? sub : ''} />
-      {sub === 'stock' ? <StockPage role={role} /> : sub === 'planner' ? <Planner role={role} /> : sub === 'crew' ? <Crew role={role} /> : <Board role={role} />}
+      <div className="head"><div><h1>Yard</h1><p className="muted small">Material orders, picking slips, truck loads, dispatch dockets, returns, moves between jobs and stock.</p></div></div>
+      <Tabs tab={sub === 'stock' ? sub : ''} />
+      {sub === 'stock' ? <StockPage role={role} /> : <Board role={role} />}
     </main>
   )
 }
@@ -574,7 +574,20 @@ export function MaterialOnSite({ project, role }: { project: { id: string; job_n
   )
 }
 
-// ---------------------------------------------------------------- planner
+// ---------------------------------------------------------------- planner, its own section (AV, 6 Dec 2026)
+export function PlannerPage({ sub, role }: { sub?: string; role: Role | null }) {
+  const crew = sub === 'crew'
+  return (
+    <main>
+      <div className="head"><div><h1>Planner</h1><p className="muted small">Who is on which job each day. Crew come from the crew register.</p></div></div>
+      <div className="chips" role="tablist" style={{ marginBottom: 16 }}>
+        {[['', 'Week'], ['crew', 'Crew register']].map(([k, l]) => <a key={k} role="tab" aria-selected={crew === !!k} className={`chip ${crew === !!k ? 'on' : ''}`} href={`#/planner${k ? '/' + k : ''}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }}>{l}</a>)}
+      </div>
+      {crew ? <Crew role={role} /> : <Planner role={role} />}
+    </main>
+  )
+}
+
 interface CrewRow { id: string; name: string; classification: string; phone: string | null; active: boolean }
 interface Assign { id: string; crew_id: string; project_id: string | null; day: string; note: string | null }
 const monday = (d: Date) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x }

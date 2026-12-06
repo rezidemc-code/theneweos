@@ -10,7 +10,7 @@ import { HsePage } from './pages/Hse'
 import { Pending, SignIn } from './pages/Other'
 import { Clients, ClientPage } from './pages/Clients'
 import { QuotesPage } from './pages/Quotes'
-import { YardPage } from './pages/Yard'
+import { PlannerPage, YardPage } from './pages/Yard'
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('eos-theme') ?? 'green')
@@ -49,6 +49,7 @@ export default function App() {
     case 'hse': body = <HsePage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'quotes': body = <QuotesPage tab={arg} arg={rest[0]} projectId={rest[1]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'yard': body = <YardPage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
+    case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }
   return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} />{body}</>
