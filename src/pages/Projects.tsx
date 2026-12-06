@@ -85,7 +85,7 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
       {office && <button id="pj-office" className="btn phone pj-office-h" aria-expanded={officeOpen} onClick={() => setOfficeOpen(!officeOpen)}>
         <span>Office <span className="muted small">quotes, rates, commercial control</span></span><span aria-hidden="true">{officeOpen ? '▾' : '▸'}</span></button>}
       <div className="pj-office" style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
-      <div className="pj-office" style={{ marginTop: 16 }}><Commercial project={pr} role={role} onChanged={() => setTick(t => t + 1)} /></div>
+      <div className="pj-office" style={{ marginTop: 16 }}><Commercial project={pr as never} role={role} me={me} onChanged={() => setTick(t => t + 1)} /></div>
       <div className="pj-work" style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
       <div className="pj-doc" style={{ marginTop: 16 }}><SitePlan project={pr as typeof pr & { site_plan_path?: string | null }} tags={tags.data ?? []} role={role} onChange={() => setTick(t => t + 1)} /></div>
       <div id="pj-hse" className="pj-hse" style={{ marginTop: 16 }}><ProjectHse project={pr} role={role} me={me} /></div>

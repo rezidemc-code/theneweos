@@ -113,6 +113,7 @@ export async function runTagAction({ action, tag, me, zones, yn, txt, notes, fil
     const r = await supabase.from('tag_checklists').insert({ tag_id: tag.id, kind: 'dismantle', answers, outcome: cleared ? 'cleared' : 'not_cleared', by_name: me.name, ...(at ? { created_at: at } : {}) })
     if (r.error) throw new Error(r.error.message)
     status = cleared ? 'dismantled' : 'dismantling'
+    if (cleared) extra = { dismantled_on: localDay(0, at) } // hire stops here (claims)
     const why = [yn.clean === false && 'area not clean', yn.left && `material left: ${t('left_what')}`, yn.safe === false && 'not safe to hand back'].filter(Boolean).join('; ')
     status_note = cleared ? 'Dismantled, area handed back' : `Dismantle check not cleared: ${why}`
     ev = cleared ? { tone: 'ok', title: `Tag ${tag.tag_no} dismantled`, detail: 'Area clean, safe to hand back' } : { tone: 'warn', title: `Tag ${tag.tag_no} dismantle not cleared`, detail: why }

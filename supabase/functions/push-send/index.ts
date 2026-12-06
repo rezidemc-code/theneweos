@@ -17,10 +17,23 @@ const quiet = (s: { quiet_from: number | null; quiet_to: number | null }) => {
 Deno.serve(async req => {
   const secret = await setting('push_hook_secret')
   if (!secret || req.headers.get('x-eos-hook') !== secret) return new Response('no', { status: 401 })
-  const pub = await setting('vapid_public'), priv = await setting('vapid_private')
+  const body = await req.json().catch(() => ({}))
+  let pub = await setting('vapid_public'), priv = await setting('vapid_private')
+  // One-off setup (AV said yes, 6 Dec 2026): the keys are made here and stored server side, so the private key is never seen by anyone.
+  if (body.mode === 'setup') {
+    if (pub && priv) return Response.json({ setup: 'already set', public: pub })
+    const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+    const jwk = await crypto.subtle.exportKey('jwk', k.privateKey)
+    const b = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0))
+    const raw = new Uint8Array([4, ...b(jwk.x!), ...b(jwk.y!)])
+    pub = btoa(String.fromCharCode(...raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    priv = jwk.d!
+    const r = await db.rpc('init_push_keys', { p_pub: pub, p_priv: priv })
+    if (r.error) return new Response(r.error.message, { status: 500 })
+    return Response.json({ setup: r.data ? 'made' : 'already set', public: r.data ? pub : await setting('vapid_public') })
+  }
   if (!pub || !priv) return new Response('VAPID keys not set', { status: 500 })
   webpush.setVapidDetails('https://theneweos.netlify.app', pub, priv)
-  const body = await req.json().catch(() => ({}))
 
   const send = async (sub: { id: string; endpoint: string; p256dh: string; auth: string }, payload: unknown) => {
     try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), { TTL: 3600 }); return true }

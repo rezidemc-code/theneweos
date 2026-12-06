@@ -14,8 +14,8 @@ const cell = (v: number) => (v ? money(v) : '-')
 
 // Client-facing document. Never shows cost, margin, crew rates or man-hours.
 // Company details as printed on ETA's client document templates (plugin core/brand.json, AV 19 Oct 2026)
-const ADDRESS = 'Level 5, 110 William Street, Perth WA 6000'
-const OFFICE_PHONE = '08 6465 4293'
+export const ADDRESS = 'Level 5, 110 William Street, Perth WA 6000'
+export const OFFICE_PHONE = '08 6465 4293'
 
 export function ClientDocument({ kind, q, clientName, project, preparer, estimator, priced, total, onBack }: Props) {
   const issued = q.sent_on ? new Date(q.sent_on) : new Date()

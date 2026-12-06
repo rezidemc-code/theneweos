@@ -12,7 +12,7 @@ export function BdClient({ clientId, divs }: { clientId: string; divs: Div[] }) 
   const can = useQuery<boolean>(() => supabase.rpc('bd_can'), [clientId], 'bd-can')
   const jobs = useQuery<BdJob[]>(() => supabase.from('bd_jobs').select('*,quotes(quote_no,status,total,sent_on,title)').eq('client_id', clientId).order('value', { ascending: false }), [clientId])
   const log = useQuery<(BdLog & { bd_jobs: { client_id: string } })[]>(() => supabase.from('bd_log').select('*,bd_jobs!inner(client_id)').eq('bd_jobs.client_id', clientId).order('on_date', { ascending: false }).limit(300), [clientId])
-  const contacts = useQuery<Contact[]>(() => divs.length ? supabase.from('division_contacts').select('id,name,title,is_current,division_id').in('division_id', divs.map(d => d.id)) : Promise.resolve({ data: [], error: null }), [divs.map(d => d.id).join()])
+  const contacts = useQuery<Contact[]>(() => divs.length ? supabase.from('division_contacts').select('id,name,title,is_current,division_id').is('deleted_at', null).in('division_id', divs.map(d => d.id)) : Promise.resolve({ data: [], error: null }), [divs.map(d => d.id).join()])
   if (can.data !== true) return null
 
   const L = log.data ?? []

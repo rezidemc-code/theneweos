@@ -1,3 +1,4 @@
+import { weather } from '../lib/weather'
 import { OneByOne, useIsPhone } from '../components/OneByOne'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
@@ -274,10 +275,9 @@ function useForecast(site: Proj['sites'], date: string) {
       setSt({ data: null, loading: true, err: null })
       try {
         if (!navigator.onLine) throw new Error('offline')
-        const q = `latitude=${lat}&longitude=${lng}&daily=weather_code,temperature_2m_max,wind_speed_10m_max,wind_gusts_10m_max,precipitation_probability_max,uv_index_max&timezone=Australia%2FPerth&start_date=${date}&end_date=${date}`
-        const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        const d = (await r.json()).daily
+        const r = await weather<{ daily?: Record<string, (number | null)[]> }>('daily', Number(lat), Number(lng), date)
+        if (r.error != null) throw new Error(r.error)
+        const d = r.data.daily
         const v = (k: string) => (d?.[k]?.[0] ?? null) as number | null
         if (v('temperature_2m_max') == null) throw new Error('no forecast for that date')
         const parts = [WMO[v('weather_code') ?? -1] ?? null, v('wind_speed_10m_max') != null ? `wind up to ${Math.round(v('wind_speed_10m_max')!)} km/h` : null,
@@ -342,7 +342,7 @@ export function PrestartForm({ me }: { me: Me }) {
         </div>
       </Section>
       <Section title="Weather" hint="Prefilled from the forecast for the site. Check it against the sky and fix it if it's wrong. If it crosses your wind or heat limits, add it as a hazard below.">
-        <p className="small muted" role="status" style={{ marginBottom: 8 }}>{wx.loading ? 'Getting the forecast…' : wx.err ? `✕ Forecast not available (${wx.err}). Enter it by hand.` : wx.data ? `✓ Forecast for ${wx.data.place}, ${f.date}. Source: Open-Meteo.` : 'Pick a project with a site to prefill the forecast.'}</p>
+        <p className="small muted" role="status" style={{ marginBottom: 8 }}>{wx.loading ? 'Getting the forecast…' : wx.err ? `✕ Forecast not available (${wx.err}). Enter it by hand.` : wx.data ? `✓ Forecast for ${wx.data.place}, ${f.date}. Source: Open-Meteo (commercial feed).` : 'Pick a project with a site to prefill the forecast.'}</p>
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))' }}>
           <Field label="Max °C" type="number" value={f.maxT} onChange={v => set({ maxT: v })} />
           <Field label="Gusts km/h" type="number" value={f.gusts} onChange={v => set({ gusts: v })} />
