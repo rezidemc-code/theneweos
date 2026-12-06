@@ -4,7 +4,7 @@ import { useQuery } from '../lib/useQuery'
 import { day, money } from '../lib/format'
 import { go } from '../lib/route'
 import { QuoteBuilder, MarginSlider } from './QuoteBuilder'
-import { sellFrom, OVERHEAD_PCT } from '../lib/quoteCalc'
+import { FIXED_SELL, sellFrom, OVERHEAD_PCT } from '../lib/quoteCalc'
 
 type Tab = 'quick' | 'rates' | 'estimate'
 type Kind = 'quick' | 'estimate'
@@ -116,14 +116,14 @@ function RatesCard({ editor }: { editor: boolean }) {
   const cardProfit = Number(card?.profit_pct ?? 18)
   const profit = profitDraft ?? cardProfit
   const rateOf = (cost: number, p = cardProfit) => Math.round(sellFrom(cost, p) * 100) / 100
-  const drift = ci.filter(i => i.cost != null && i.rate !== rateOf(Number(i.cost))).length
+  const drift = ci.filter(i => i.cost != null && !FIXED_SELL.has(i.code ?? '') && i.rate !== rateOf(Number(i.cost))).length
   const noCost = ci.filter(i => i.cost == null).length
   // Every rate with a cost becomes cost + 7% overhead + profit (AV, 6 Dec 2026)
   const setFromCost = async () => {
     if (!card) return
     const e = await supabase.from('rate_cards').update({ profit_pct: profit }).eq('id', card.id)
     if (e.error) return fail(e.error)
-    for (const i of ci.filter(x => x.cost != null)) {
+    for (const i of ci.filter(x => x.cost != null && !FIXED_SELL.has(x.code ?? ''))) {
       const r = await supabase.from('rate_card_items').update({ rate: rateOf(Number(i.cost), profit) }).eq('id', i.id)
       if (r.error) return fail(r.error)
     }
@@ -193,10 +193,11 @@ function RatesCard({ editor }: { editor: boolean }) {
                 <td style={{ textAlign: 'right' }}>
                   <input key={`r${i.id}${i.rate}`} className="field num" style={{ minHeight: 40, width: 120, textAlign: 'right', borderColor: i.rate == null ? 'var(--warn)' : undefined }} type="number" min={0} step="any" placeholder="Not set" defaultValue={i.rate ?? ''}
                     onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.rate) update(i.id, { rate: v }) }} aria-label={`Charge-out rate for ${i.description}`} />
-                  {i.cost != null && i.rate !== rateOf(Number(i.cost)) && <div className="small t-warn">! Estimates use cost: {money(rateOf(Number(i.cost)))} at {cardProfit}% <button className="btn" style={{ minHeight: 48 }} onClick={() => update(i.id, { rate: rateOf(Number(i.cost)) })}>Use</button></div>}
+                  {i.cost != null && FIXED_SELL.has(i.code ?? '') && <div className="small muted">Fixed sell, estimates use it as is</div>}
+                  {i.cost != null && !FIXED_SELL.has(i.code ?? '') && i.rate !== rateOf(Number(i.cost)) && <div className="small t-warn">! Estimates use cost: {money(rateOf(Number(i.cost)))} at {cardProfit}% <button className="btn" style={{ minHeight: 48 }} onClick={() => update(i.id, { rate: rateOf(Number(i.cost)) })}>Use</button></div>}
                   {i.cost == null && i.rate != null && <div className="small muted">No cost: estimates use this sell</div>}</td>
                 <td style={{ textAlign: 'right' }}><input key={`c${i.id}${i.cost}`} className="field num" style={{ minHeight: 40, width: 110, textAlign: 'right' }} type="number" min={0} step="any" placeholder="-" defaultValue={i.cost ?? ''}
-                  onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.cost) update(i.id, v == null ? { cost: null } : { cost: v, rate: rateOf(v) }) }} aria-label={`Internal cost for ${i.description}`} /></td>
+                  onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.cost) update(i.id, v == null ? { cost: null } : FIXED_SELL.has(i.code ?? '') ? { cost: v } : { cost: v, rate: rateOf(v) }) }} aria-label={`Internal cost for ${i.description}`} /></td>
                 <td><button className="btn" style={{ minHeight: 40 }} onClick={() => removeItem(i.id)} aria-label={`Remove ${i.description}`}>✕</button></td>
               </tr>
             ) : (

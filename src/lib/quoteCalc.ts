@@ -14,6 +14,8 @@ export interface Item {
   length: number | null; height: number | null; width: number | null; hire_by: 'Area' | 'Tonnage'; tonnes: number | null; tonne_rate: number | null
   containment: string; cont_m2: number | null; ply_sheets: number | null; trucks_3t: number | null; trucks_10t: number | null; design_eng: boolean
   levels?: number | null
+  // quick quote, built up (AV, 6 Dec 2026): crew hours on site for build and dismantle; hire = tonnes x weeks x tonne rate
+  build_hrs?: number | null; dismantle_hrs?: number | null
   erect_mh: number | null; dismantle_mh: number | null; mh_rate: number | null; mh_mode: 'Greater of' | 'Add to m²' | 'Replace m²'
   adj_labour_m2: number | null; adj_3t: number | null; adj_10t: number | null; adj_ply: number | null; erect_share: number
 }
@@ -54,6 +56,8 @@ export const ROLE_CLASS: Record<string, string> = {
 export const sellFrom = (cost: number, profitPct: number) => cost * (1 + OVERHEAD_PCT / 100 + Math.max(profitPct, 0) / 100)
 /** Margin on sell that a profit % gives, after overhead counted as cost. */
 export const marginOnSell = (profitPct: number) => 1 - 1 / sellFrom(1, profitPct)
+/** Lines whose sell is set on its own, not cost + 7% + profit (AV, 6 Dec 2026: material cost $18, sell $30 per tonne). */
+export const FIXED_SELL = new Set(['hire_tonnewk'])
 const n = (v: number | null | undefined) => (v == null || isNaN(v) ? 0 : v)
 
 export function labourGroup(jobType: string) {
@@ -88,13 +92,17 @@ export function jobUnits(it: Pick<Item, 'qty' | 'length' | 'height' | 'job_type'
 // Loading bay hire: each commenced 4 m band above the first 4 m adds $2 per lin m per week (rates.json loading_bay height_step_rule).
 const LB_STEP_M = 4, LB_STEP_RATE = 2
 
-export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates, est: { profit: number; crewCostHr: number | null } = { profit: DEFAULT_PROFIT, crewCostHr: null }): Priced {
+export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates, est: { profit: number; crewCostHr: number | null; crewSellHr?: number | null } = { profit: DEFAULT_PROFIT, crewCostHr: null }): Priced {
   const missing: string[] = []
   const f = sellFrom(1, est.profit)
   // A line with a cost sells at cost + 7% + profit. A line with only a sell rate (plugin sells, 6 Dec 2026) sells at that rate.
   const look = (codes: string[], label: string) => {
-    for (const c of codes) { const x = rates[c]; if (x && (x.cost != null || x.rate != null)) return x.cost != null ? { cost: Number(x.cost), sell: null } : { cost: null, sell: Number(x.rate) } }
-    missing.push(label); return { cost: 0, sell: null }
+    for (const c of codes) {
+      const x = rates[c]
+      if (FIXED_SELL.has(c) && x?.rate != null) return { cost: null, sell: Number(x.rate), fixedCost: x.cost }
+      if (x && (x.cost != null || x.rate != null)) return x.cost != null ? { cost: Number(x.cost), sell: null } : { cost: null, sell: Number(x.rate) }
+    }
+    missing.push(label); return { cost: 0, sell: null } as { cost: number | null; sell: number | null; fixedCost?: number | null }
   }
   let costSum = 0, uncosted = 0
   // qty x unit price; an estimator's override is a cost
@@ -107,10 +115,26 @@ export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates, es
   }
   const other = it.other.reduce((a, o) => a + n(o.amount), 0)
   if (kind === 'quick') {
-    const total = n(it.install) + n(it.total_hire) + n(it.dismantle) + n(it.design) + n(it.eng_cert) + n(it.transport) + n(it.sundries) + n(it.ply) + other
-    const weekly = it.weekly_after ?? (it.hire_wks ? n(it.total_hire) / it.hire_wks : 0)
-    return { area: 0, labour: n(it.install) + n(it.dismantle), install: n(it.install), dismantle: n(it.dismantle), hire: n(it.total_hire),
-      design: n(it.design) + n(it.eng_cert), transport: n(it.transport), sundries: n(it.sundries), ply: n(it.ply), containment: 0, other, total, weekly, mh: 0, missing, cost: 0, uncosted: 0, units: 0, unit: '' }
+    // Quick quotes price at the rates card sells. A built-up field wins over a typed dollar amount from an older quote.
+    const sell = (code: string, label: string) => { const v = rates[code]?.rate; if (v == null) missing.push(label); return n(v) }
+    const crewHr = est.crewSellHr ?? null
+    const hrs = n(it.build_hrs) + n(it.dismantle_hrs)
+    if (hrs && !crewHr) missing.push('Crew make-up (set the crew on site)')
+    const install = it.build_hrs ? it.build_hrs * n(crewHr) : n(it.install)
+    const dismantle = it.dismantle_hrs ? it.dismantle_hrs * n(crewHr) : n(it.dismantle)
+    const wks = n(it.hire_wks)
+    const tonneRate = it.tonnes ? (it.tonne_rate ?? sell('hire_tonnewk', 'Hire per tonne per week')) : 0
+    const hire = it.tonnes ? it.tonnes * wks * tonneRate : n(it.total_hire)
+    const transport = (it.trucks_3t || it.trucks_10t)
+      ? n(it.trucks_3t) * (it.adj_3t ?? sell('truck_3t', '3t truck')) + n(it.trucks_10t) * (it.adj_10t ?? sell('truck_10t', '10t truck')) : n(it.transport)
+    const ply = it.ply_sheets ? it.ply_sheets * (it.adj_ply ?? sell('ply_sheet', 'Ply')) : n(it.ply)
+    const contCode = it.containment && it.containment !== 'None' ? it.containment : 'LytaMesh 2m'
+    const containment = it.cont_m2 ? it.cont_m2 * sell(`cont:${contCode}`, `Containment, ${contCode}`) : 0
+    const design = n(it.design) + n(it.eng_cert)
+    const sundries = n(it.sundries) + containment
+    const total = install + hire + dismantle + design + transport + sundries + ply + other
+    const weekly = it.weekly_after ?? (it.tonnes ? it.tonnes * tonneRate : wks ? hire / wks : 0)
+    return { area: 0, labour: install + dismantle, install, dismantle, hire, design, transport, sundries, ply, containment, other, total, weekly, mh: hrs, missing: [...new Set(missing)], cost: 0, uncosted: 0, units: 0, unit: '' }
   }
   const jt = it.job_type || 'Independent/Facade'
   const unit = jobBasis(jt)

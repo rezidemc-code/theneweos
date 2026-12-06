@@ -154,7 +154,10 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const agreements = [...new Map(costs.map(c => [c.agreement, c])).values()].filter(a => q.rate_profile !== 'Metro' || METRO_AGREEMENTS.includes(a.agreement))
   const agreementRow = agreements.find(a => a.agreement === agreement)
   const crewInfo = crewCalc(q.doc.crew, costs, agreement, margin)
-  const priced = q.doc.items.map(i => priceItem(i, kind, rates, { profit: margin, crewCostHr: crewInfo.cost }))
+  // Quick quote crew rate: every person on the crew at the rates card sell for their role (AV, 6 Dec 2026: 8 hours = 8 x the men at rate)
+  const gangRows = CREW_ROLES.filter(r => (q.doc.crew[r] ?? 0) > 0).map(r => ({ role: r, n: q.doc.crew[r], sell: rates[`crew:${r}`]?.rate ?? null }))
+  const gangSellHr = gangRows.length && gangRows.every(r => r.sell != null) ? gangRows.reduce((a, r) => a + r.n * Number(r.sell), 0) : null
+  const priced = q.doc.items.map(i => priceItem(i, kind, rates, { profit: margin, crewCostHr: crewInfo.cost, crewSellHr: gangSellHr }))
   const sundriesCost = q.doc.sundries.reduce((a, s) => a + (s.amount ?? 0), 0)
   const sundriesTotal = kind === 'estimate' ? sellFrom(sundriesCost, margin) : sundriesCost
   const uncosted = priced.reduce((a, p) => a + p.uncosted, 0)
@@ -273,7 +276,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
         <>
           {/* INTERNAL: CREW ON SITE */}
           <Section internal title={`CREW ON SITE · ${crewInfo.people} TOTAL`}>
-            <p className="muted small" style={{ marginBottom: 10 }}>Sets how the labour splits across roles. Labour hours are shared equally per crew member.</p>
+            <p className="muted small" style={{ marginBottom: 10 }}>{kind === 'quick' ? 'Pick the crew make-up. Build and dismantle hours are charged for every person on the crew at their rate.' : 'Sets how the labour splits across roles. Labour hours are shared equally per crew member.'}</p>
             <div className="qb-crew">
               {CREW_ROLES.map(r => (
                 <div key={r} className="qb-stepper"><span>{r}</span>
@@ -283,6 +286,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
                 </div>
               ))}
             </div>
+            {kind === 'quick' && <p className="num" style={{ marginTop: 10 }}>{gangSellHr != null ? <><b>{money(gangSellHr)}/hr</b> <span className="muted small">for the crew of {crewInfo.people}: {gangRows.map(r => `${r.n} × ${r.role.toLowerCase()} ${money(Number(r.sell))}`).join(', ')}</span></> : <span className="small t-warn">{crewInfo.people ? '! A role on this crew has no rate on the rates card' : 'Add the crew to price the hours'}</span>}</p>}
             {editor && (
               <div className="qb-grid" style={{ marginTop: 14, alignItems: 'end' }}>
                 <label className="small">{q.rate_profile === 'Metro' ? 'Agreement (Metro: EA or EBA), sets labour cost' : 'Agreement, sets labour cost'}
@@ -367,7 +371,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
                   <div><div className="kpi num">{money(costTotal * margin / 100)}</div><p className="muted small">Profit, {margin}% on cost</p></div>
                   <div><div className="kpi num">{(marginOnSell(margin) * 100).toFixed(1)}%</div><p className="muted small">Margin on sell · cost × {(1 + OVERHEAD_PCT / 100 + margin / 100).toFixed(2)}</p></div>
                 </div>
-                {uncosted > 0 && <p className="small muted" style={{ marginTop: 8 }}>{money(uncosted)} of the total is priced at plugin sell rates with no cost on the rates card, so it sits outside cost, overhead and profit above.</p>}
+                {uncosted > 0 && <p className="small muted" style={{ marginTop: 8 }}>{money(uncosted)} of the total is priced at set sell rates (plugin sells with no cost, and tonnage hire at its fixed sell), so it sits outside cost, overhead and profit above.</p>}
                 <div style={{ marginTop: 10, maxWidth: 420 }}><MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ profit: v })} /></div>
                 <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Every line above is cost, plus the fixed 7% overhead, plus this profit, all on cost. Costs come from the rates card cost column and the agreement's labour cost. Office only, never on the client document.</p>
               </>}
@@ -482,17 +486,23 @@ function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }
           {kind === 'quick' ? (
             <>
               <div className="qb-grid" style={{ marginTop: 10 }}>
-                <Num label="Hire wks" value={it.hire_wks} disabled={locked} onChange={v => onChange({ hire_wks: v })} />
-                <Num label="Install $" prefix="$" value={it.install} disabled={locked} onChange={v => onChange({ install: v })} />
-                <Num label="Total hire $" prefix="$" value={it.total_hire} disabled={locked} onChange={v => onChange({ total_hire: v })} />
-                <Num label="Dismantle $" prefix="$" value={it.dismantle} disabled={locked} onChange={v => onChange({ dismantle: v })} />
+                <Num label="Hours to build" value={it.build_hrs ?? null} disabled={locked} onChange={v => onChange({ build_hrs: v })} hint={it.build_hrs ? `${money(p.install)}` : undefined} />
+                <Num label="Hours to dismantle" value={it.dismantle_hrs ?? null} disabled={locked} onChange={v => onChange({ dismantle_hrs: v })} hint={it.dismantle_hrs ? `${money(p.dismantle)}` : undefined} />
+                <Num label="3t trucks" value={it.trucks_3t} disabled={locked} onChange={v => onChange({ trucks_3t: v })} />
+                <Num label="10t trucks" value={it.trucks_10t} disabled={locked} onChange={v => onChange({ trucks_10t: v })} />
+                <Num label="Ply sheets" value={it.ply_sheets} disabled={locked} onChange={v => onChange({ ply_sheets: v })} />
+                <label className="small">LytaMesh
+                  <select className="field" disabled={locked} value={it.containment === 'None' ? 'LytaMesh 2m' : it.containment} onChange={e => onChange({ containment: e.target.value })}>{CONTAINMENT.filter(c => c !== 'None').map(c => <option key={c}>{c}</option>)}</select></label>
+                <Num label="LytaMesh m²" value={it.cont_m2} disabled={locked} onChange={v => onChange({ cont_m2: v })} />
                 <Num label="Design $" prefix="$" value={it.design} disabled={locked} onChange={v => onChange({ design: v })} />
                 <Num label="Engineering cert $" prefix="$" value={it.eng_cert} disabled={locked} onChange={v => onChange({ eng_cert: v })} />
-                <Num label="Transport $" prefix="$" value={it.transport} disabled={locked} onChange={v => onChange({ transport: v })} />
-                <Num label="Sundries $" prefix="$" value={it.sundries} disabled={locked} onChange={v => onChange({ sundries: v })} />
-                <Num label="Ply $" prefix="$" value={it.ply} disabled={locked} onChange={v => onChange({ ply: v })} />
+                <Num label="Tonnes" value={it.tonnes} disabled={locked} onChange={v => onChange({ tonnes: v })} />
+                <Num label="Hire weeks" value={it.hire_wks} disabled={locked} onChange={v => onChange({ hire_wks: v })} />
               </div>
-              <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Transport is trucks and cartage. Sundries is mesh, shadecloth and the like. Ply has its own box.</p>
+              <p className="muted num" style={{ fontSize: 12, marginTop: 6 }}>
+                Labour {money(p.labour)} · Hire {money(p.hire)}{it.tonnes ? ` (${it.tonnes} t × ${it.hire_wks ?? 0} wks)` : ''} · Trucks {money(p.transport)} · Ply {money(p.ply)} · LytaMesh {money(p.containment)} · Design and cert {money(p.design)}
+              </p>
+              {(it.install != null || it.total_hire != null || it.transport != null) && !it.build_hrs && !it.tonnes && <p className="small muted" style={{ marginTop: 4 }}>This item still carries typed dollar amounts from before. Enter hours and tonnes to price it from the crew and rates.</p>}
             </>
           ) : (
             <>
