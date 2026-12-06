@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase, type Role, type TagStatus } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { TAG_STATUS } from '../lib/format'
@@ -34,21 +34,32 @@ export function nextTagNo(jobNo: string, existing: string[]) {
 // ---------------------------------------------------------------- allocate a tag at scope
 export function AllocateTag({ project, existing, me, onDone }: { project: { id: string; job_no: string }; existing: string[]; me: Me; onDone: () => void }) {
   const suggested = nextTagNo(project.job_no, existing)
-  const [f, setF] = useState({ tag_no: '', location: '', scaffold_type: '', duty: 'Medium', area_m2: '', engineered: false, status: 'planned' })
+  const [f, setF] = useState({ location: '', scaffold_type: '', duty: 'Medium', area_m2: '', engineered: false, status: 'planned' })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
-  const tagNo = (f.tag_no || suggested).trim()
+  // Offline: EOS can't see the register, so it never guesses a number (AV, 6 Dec 2026)
+  const [offline, setOffline] = useState(!navigator.onLine)
+  useEffect(() => {
+    const on = () => setOffline(false), off = () => setOffline(true)
+    addEventListener('online', on); addEventListener('offline', off)
+    return () => { removeEventListener('online', on); removeEventListener('offline', off) }
+  }, [])
   const save = async () => {
     if (!f.location.trim() || !f.scaffold_type.trim()) return setErr('Give the location and the scaffold type.')
+    if (!navigator.onLine) return setOffline(true)
     setBusy(true); setErr(null)
+    // The next free number on this project's register, read fresh so two people allocating at once don't clash
+    const cur = await supabase.from('scaffold_tags').select('tag_no').eq('project_id', project.id)
+    if (cur.error && /fetch|network/i.test(cur.error.message)) { setBusy(false); return setOffline(true) }
+    const tagNo = nextTagNo(project.job_no, [...existing, ...(cur.data ?? []).map(x => x.tag_no)])
     const r = await supabase.from('scaffold_tags').insert({
       tag_no: tagNo, project_id: project.id, location: f.location.trim(), scaffold_type: f.scaffold_type.trim(), duty: f.duty,
       area_m2: f.area_m2 ? Number(f.area_m2) : null, engineered: f.engineered || f.duty.startsWith('Special'),
       status: f.engineered || f.duty.startsWith('Special') ? 'design_required' : f.status, allocated_by_name: me.name,
     })
     setBusy(false)
-    if (r.error) return setErr(r.error.code === '23505' ? `${tagNo} is already used. Pick another number.` : r.error.message)
+    if (r.error) return setErr(r.error.code === '23505' ? `${tagNo} was just taken. Try again for the next number.` : r.error.message)
     await supabase.from('events').insert({ project_id: project.id, kind: 'tag', tone: 'info', title: `Tag ${tagNo} allocated`, detail: `${f.location.trim()} · ${f.scaffold_type.trim()} by ${me.name}` })
     onDone(); go(`tag/${tagNo}`)
   }
@@ -57,7 +68,7 @@ export function AllocateTag({ project, existing, me, onDone }: { project: { id: 
       <h2>Allocate a tag</h2>
       <p className="muted small">The tag number is allocated at scope. Material lists, the SWMS and the design attach to it. The physical tag goes on at handover.</p>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', marginTop: 12 }}>
-        <label className="small">Tag number<input className="field num" value={tagNo} onChange={e => set({ tag_no: e.target.value.toUpperCase() })} /></label>
+        <div className="small">Tag number<p className="field num" style={{ display: 'flex', alignItems: 'center', fontWeight: 700 }} aria-live="polite">{offline ? 'Offline' : suggested}</p></div>
         <label className="small">Location<input className="field" value={f.location} placeholder="For example: North facade, L1 to L4" onChange={e => set({ location: e.target.value })} /></label>
         <label className="small">Scaffold type<input className="field" list="tag-types" value={f.scaffold_type} onChange={e => set({ scaffold_type: e.target.value })} />
           <datalist id="tag-types">{['Facade', 'Birdcage', 'Stair tower', 'Mobile tower', 'Loading bay', 'Hung scaffold', ...JOB_TYPES].map(t => <option key={t} value={t} />)}</datalist></label>
@@ -67,9 +78,11 @@ export function AllocateTag({ project, existing, me, onDone }: { project: { id: 
           <option value="planned">Planned</option><option value="design_required">Design required</option><option value="erecting">Erecting</option></select></label>
       </div>
       <label className="qb-check small"><input type="checkbox" checked={f.engineered} onChange={e => set({ engineered: e.target.checked })} /> Engineered scaffold (design and engineer sign-off needed)</label>
-      <p className="muted small">Who allocates tag numbers, and whether existing ETA tags keep their numbers, is still to be decided. The number above is the next one for this job.</p>
+      <p className="muted small">EOS gives the next free number on this project's tag register.</p>
+      {offline && <div role="alert" className="t-warn" style={{ marginTop: 10, padding: 12, border: '1px solid currentColor', borderRadius: 10 }}>
+        <b>! You're offline.</b> EOS can't see the tag register, so it can't give you a number. Call your supervisor or direct line manager for the next tag number for job {project.job_no}.</div>}
       {err && <p className="small t-bad" role="alert" style={{ marginTop: 8 }}>✕ {err}</p>}
-      <button className="btn primary" style={{ marginTop: 12 }} disabled={busy} onClick={save}>{busy ? 'Allocating…' : `Allocate ${tagNo}`}</button>
+      <button className="btn primary" style={{ marginTop: 12 }} disabled={busy || offline} onClick={save}>{busy ? 'Allocating…' : offline ? 'Offline, call for the number' : `Allocate ${suggested}`}</button>
     </div>
   )
 }
@@ -211,4 +224,61 @@ function RecordHandover({ tag, pass, me, onDone }: { tag: TagRow; pass: Insp | u
       {msg && <p className="small" role="status" style={{ marginTop: 8 }}>{msg}</p>}
     </div>
   )
+}
+
+// ---------------------------------------------------------------- master register: every project's tags, kept in HSE (AV, 6 Dec 2026)
+export function MasterTagRegister() {
+  const tags = useQuery<(TagRow & { projects?: { job_no: string; name: string; clients?: { name: string } | null } | null })[]>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name,clients(name))').order('tag_no'))
+  const insp = useQuery<Pick<Insp, 'tag_id' | 'result' | 'inspected_at' | 'inspector_name'>[]>(() => supabase.from('inspections').select('tag_id,result,inspected_at,inspector_name').eq('result', 'pass').order('inspected_at', { ascending: false }))
+  const [job, setJob] = useState('')
+  const [f, setF] = useState<'all' | 'service' | 'due' | 'stop' | 'gone'>('all')
+  const [q, setQ] = useState('')
+  const today = local()
+  const soon = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA')
+  const last = new Map<string, Pick<Insp, 'inspected_at' | 'inspector_name'>>()
+  for (const i of insp.data ?? []) if (!last.has(i.tag_id)) last.set(i.tag_id, i)
+  const all = tags.data ?? []
+  const jobs = [...new Map(all.filter(t => t.projects).map(t => [t.projects!.job_no, t.projects!])).values()]
+  const due = (t: TagRow) => t.status === 'in_service' && !!t.next_inspection_due && t.next_inspection_due <= soon
+  const rows = all.filter(t => (!job || t.projects?.job_no === job)
+    && (f === 'all' || (f === 'service' && t.status === 'in_service') || (f === 'due' && due(t)) || (f === 'stop' && ['hold', 'reinspection_required'].includes(t.status)) || (f === 'gone' && t.status === 'dismantled'))
+    && (!q || `${t.tag_no} ${t.location} ${t.projects?.name}`.toLowerCase().includes(q.toLowerCase())))
+  const exportRows = () => [['Tag', 'Job', 'Project', 'Client', 'Location', 'Type', 'Duty', 'Engineered', 'Status', 'Last passed inspection', 'Inspector', 'Next due', 'Handed over', 'Handed over to'],
+    ...rows.map(t => { const l = last.get(t.id); return [t.tag_no, t.projects?.job_no ?? '', t.projects?.name ?? '', t.projects?.clients?.name ?? '', t.location, t.scaffold_type, t.duty, t.engineered ? 'Yes' : 'No', TAG_STATUS[t.status].label, l ? l.inspected_at.slice(0, 10) : '', l?.inspector_name ?? '', t.next_inspection_due ?? '', t.handed_over_on ?? '', t.handed_over_to ?? ''] })]
+  const dl = async () => { const { xlsx, save } = await import('../lib/yard'); save(await xlsx('Scaffold tag register', exportRows()), `ETA scaffold tag register ${today}.xlsx`) }
+  return <>
+    <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="card"><p className="muted small">Tags on register</p><div className="kpi num">{all.length}</div></div>
+      <div className="card"><p className="muted small">In service</p><div className="kpi num t-ok">{all.filter(t => t.status === 'in_service').length}</div></div>
+      <div className="card"><p className="muted small">Inspection due in 7 days or overdue</p><div className="kpi num t-warn">{all.filter(due).length}</div></div>
+      <div className="card"><p className="muted small">Do not use</p><div className="kpi num t-bad">{all.filter(t => t.status === 'hold').length}</div></div>
+    </div>
+    <div className="head" style={{ marginBottom: 10 }}>
+      <div className="chips">
+        {([['all', 'All'], ['service', 'In service'], ['due', 'Due soon'], ['stop', 'Do not use'], ['gone', 'Dismantled']] as const).map(([k, l]) => <button key={k} className={`chip ${f === k ? 'on' : ''}`} aria-pressed={f === k} style={{ minHeight: 48 }} onClick={() => setF(k)}>{l}</button>)}
+      </div>
+      <div className="chips">
+        <select className="field" style={{ marginTop: 0, width: 240 }} aria-label="Project" value={job} onChange={e => setJob(e.target.value)}><option value="">All projects</option>{jobs.map(p => <option key={p.job_no} value={p.job_no}>{p.job_no} {p.name}</option>)}</select>
+        <input className="field" style={{ marginTop: 0, width: 200 }} placeholder="Search" aria-label="Search tags" value={q} onChange={e => setQ(e.target.value)} />
+        <button className="btn" onClick={dl}>⇩ Excel</button>
+      </div>
+    </div>
+    {tags.error && <div className="card t-bad">Could not load: {tags.error}</div>}
+    <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <table>
+        <thead><tr><th>Tag</th><th>Project</th><th>Location</th><th>Type · duty</th><th>Last passed</th><th>Next due</th><th>Handed over</th><th>Status</th></tr></thead>
+        <tbody>{rows.map(t => { const l = last.get(t.id); const m = TAG_STATUS[t.status]; const over = t.status === 'in_service' && t.next_inspection_due && t.next_inspection_due < today
+          return <tr key={t.id} className="row" onClick={() => go(`tag/${t.tag_no}`)}>
+            <td className="num"><a href={`#/tag/${t.tag_no}`}><b>{t.tag_no}</b></a></td>
+            <td className="small">{t.projects ? <a href={`#/project/${t.projects.job_no}`} onClick={e => e.stopPropagation()}>{t.projects.job_no} {t.projects.name}</a> : '-'}<div className="muted">{t.projects?.clients?.name}</div></td>
+            <td className="small">{t.location}</td><td className="small">{t.scaffold_type} · {t.duty}{t.engineered ? ' · engineered' : ''}</td>
+            <td className="small num">{l ? fmt(l.inspected_at) : '-'}<div className="muted">{l?.inspector_name}</div></td>
+            <td className={`small num ${over ? 't-bad' : due(t) ? 't-warn' : ''}`}>{over ? '! Overdue ' : ''}{fmt(t.next_inspection_due)}</td>
+            <td className="small">{t.handed_over_on ? `${fmt(t.handed_over_on)} to ${t.handed_over_to ?? ''}` : '-'}</td>
+            <td><span className={`status t-${m.tone}`}><span aria-hidden="true">{m.icon}</span>{m.label}</span></td>
+          </tr> })}
+          {!tags.loading && rows.length === 0 && <tr><td colSpan={8} className="muted">No tags match.</td></tr>}</tbody>
+      </table>
+    </div>
+  </>
 }

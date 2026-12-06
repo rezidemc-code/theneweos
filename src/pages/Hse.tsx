@@ -3,6 +3,7 @@ import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { ago, day } from '../lib/format'
 import { go } from '../lib/route'
+import { MasterTagRegister } from '../components/Handover'
 import { HazardForm, IncidentForm, InvestigationForm, PrestartForm, Take5Form } from './HseForms'
 
 interface Me { id: string; name: string }
@@ -62,6 +63,7 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
   const overdue = openActs.filter(a => a.due_on && a.due_on < today)
   const byRef = new Map(all.map(i => [i.id, i]))
   const showActions = tab === 'actions'
+  const showTags = tab === 'scaffold'
 
   return (
     <main>
@@ -84,17 +86,18 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
 
       <div className="head" style={{ marginBottom: 10 }}>
         <div className="chips" role="tablist">
-          <a role="tab" aria-selected={!showActions} className={`chip ${!showActions ? 'on' : ''}`} href="#/hse" style={{ display: 'inline-flex', alignItems: 'center' }}>Register</a>
+          <a role="tab" aria-selected={!showActions && !showTags} className={`chip ${!showActions && !showTags ? 'on' : ''}`} href="#/hse" style={{ display: 'inline-flex', alignItems: 'center' }}>Register</a>
+          <a role="tab" aria-selected={showTags} className={`chip ${showTags ? 'on' : ''}`} href="#/hse/scaffold" style={{ display: 'inline-flex', alignItems: 'center' }}>Scaffold tag register</a>
           <a role="tab" aria-selected={showActions} className={`chip ${showActions ? 'on' : ''}`} href="#/hse/actions" style={{ display: 'inline-flex', alignItems: 'center' }}>Corrective actions{overdue.length ? ` · ${overdue.length} overdue` : ''}</a>
         </div>
-        {!showActions && <div className="chips">
+        {!showActions && !showTags && <div className="chips">
           {(['all', 'prestart', 'take5', 'hazard', 'incident', 'investigation'] as const).map(k => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === 'all' ? 'All' : KINDS[k].short}</button>)}
           <button className={`chip ${open ? 'on' : ''}`} aria-pressed={open} onClick={() => setOpen(!open)}>{open ? 'Open only' : 'Open and closed'}</button>
         </div>}
       </div>
       {(items.error || acts.error) && <div className="card t-bad">Could not load: {items.error ?? acts.error}</div>}
 
-      {!showActions && <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      {!showActions && !showTags && <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
         <table>
           <thead><tr><th>Ref</th><th>Type</th><th>What</th><th>Project</th><th>By</th><th>When</th><th>Risk</th><th>Status</th></tr></thead>
           <tbody>
@@ -114,6 +117,7 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
         </table>
       </div>}
 
+      {showTags && <MasterTagRegister />}
       {showActions && <ActionsTable actions={acts.data ?? []} byId={byRef} role={role} />}
     </main>
   )
