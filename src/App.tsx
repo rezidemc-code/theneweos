@@ -22,6 +22,7 @@ const PlannerPage = pick(() => import('./pages/Yard'), 'PlannerPage')
 const YardPage = pick(() => import('./pages/Yard'), 'YardPage')
 const HandoverPage = pick(() => import('./components/Handover'), 'HandoverPage')
 const AcceptQuote = pick(() => import('./pages/AcceptQuote'), 'AcceptQuote')
+const TagLabels = pick(() => import('./components/Qr'), 'TagLabels')
 const Wait = () => <div className="center muted">Loading…</div>
 
 export default function App() {
@@ -63,6 +64,7 @@ export default function App() {
     case 'quotes': body = <QuotesPage tab={arg} arg={rest[0]} projectId={rest[1]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'yard': body = <YardPage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'handover': body = <HandoverPage jobNo={decodeURIComponent(arg ?? '')} tagNo={rest[0] ? decodeURIComponent(rest[0]) : undefined} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
+    case 'labels': body = <TagLabels jobNo={decodeURIComponent(arg ?? '')} />; break
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }

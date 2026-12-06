@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, type EventRow, type Profile } from '../lib/supabase'
 import { ago } from '../lib/format'
 import { wipeUser } from '../lib/local'
+import { ScanButton } from './Qr'
 
 const TABS = [['home', 'Home'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
 
@@ -26,6 +27,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
           {TABS.map(([k, l]) => <a key={k} href={`#/${k}`} className={page === k || (k === 'projects' && page === 'project') || (k === 'clients' && page === 'client') ? 'on' : ''}>{l}</a>)}
         </nav>
         <div className="spacer" />
+        <ScanButton />
         <span className="pill"><span className={`dot ${live ? 'eos-pulse' : ''}`} style={live ? {} : { background: 'var(--muted)', boxShadow: 'none' }} />{live ? 'Live' : 'Connecting'}</span>
         <div className="toggle" role="group" aria-label="Colour mode">
           <button className={theme === 'black' ? 'on' : ''} onClick={() => setTheme('black')} aria-pressed={theme === 'black'}>Black</button>

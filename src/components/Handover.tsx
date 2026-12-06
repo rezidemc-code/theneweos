@@ -1,3 +1,4 @@
+import { QrCode, publicTagUrl } from './Qr'
 import { useEffect, useState } from 'react'
 import { supabase, type Role, type TagStatus } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
@@ -194,7 +195,7 @@ function Certificate({ pr, t, insps }: { pr: Proj; t: TagRow; insps: Insp[] }) {
           <div key={h as string} style={{ border: '1px solid #dde5e0', padding: 12 }}><b>{h}</b>
             <p className="cd-line">Name {n ? <b style={{ color: '#10201a' }}>{n}</b> : null}</p><p className="cd-line">Signature</p><p className="cd-line">Date {t.handed_over_on ? <b style={{ color: '#10201a' }}>{fmt(t.handed_over_on)}</b> : null}</p></div>))}
       </div>
-      <div className="cd-foot"><span>Éire Total Access · Job {pr.job_no} · {t.tag_no}</span><span>Scan the tag QR to check it is still safe before use</span></div>
+      <div className="cd-foot" style={{ alignItems: 'center' }}><span>Éire Total Access · Job {pr.job_no} · {t.tag_no}</span><span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>Scan to check it is still safe before use<QrCode value={publicTagUrl(t.tag_no)} size={72} label={`QR code for ${t.tag_no}`} /></span></div>
     </section>
   )
 }

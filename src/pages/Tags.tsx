@@ -6,6 +6,7 @@ import { useQuery } from '../lib/useQuery'
 import { day, daysUntil, TAG_STATUS } from '../lib/format'
 import { go } from '../lib/route'
 import { TagStatusBadge } from '../components/Status'
+import { QrCode, publicTagUrl } from '../components/Qr'
 
 const FILTERS: [string, (t: Tag) => boolean][] = [
   ['All', () => true],
@@ -65,7 +66,7 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
   if (t.loading && !t.data) return <main><p className="muted">Loading…</p></main>
   if (!t.data) return <main><div className="card">Tag {tagNo} not found. <a href="#/tags">Back to tags</a></div></main>
   const tag = t.data
-  const publicUrl = `${location.origin}${location.pathname}#/t/${tag.tag_no}`
+  const publicUrl = publicTagUrl(tag.tag_no)
   return (
     <main>
       <a href="#/tags" className="muted small">← Tags</a>
@@ -124,7 +125,10 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
           </div>
           <p className="small chips" style={{ marginTop: 12 }}><a className="btn" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/t/${tag.tag_no}`}>Open public QR page</a>
             {tag.projects?.job_no && <a className="btn" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/handover/${tag.projects.job_no}/${tag.tag_no}`}>Handover certificate</a>}</p>
-          <p className="muted small" style={{ wordBreak: 'break-all' }}>{publicUrl}</p>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
+            <QrCode value={publicUrl} size={112} label={`QR code for ${tag.tag_no}`} />
+            <p className="muted small" style={{ wordBreak: 'break-all' }}>Anyone on site can scan this to see if the scaffold is safe to use.<br />{publicUrl}</p>
+          </div>
         </div>
       </div>
       <TagMaterial tag={tag} role={role} me={me} />

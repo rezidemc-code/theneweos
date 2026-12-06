@@ -86,6 +86,7 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
             <div className="chips">
               {canAct(role) && <button className="btn primary" onClick={() => setAllocating(a => !a)}>{allocating ? 'Cancel' : '+ Allocate tag'}</button>}
               <a className="btn" href={`#/handover/${pr.job_no}`} style={{ display: 'inline-flex', alignItems: 'center' }}>Handover pack</a>
+              <a className="btn" href={`#/labels/${encodeURIComponent(pr.job_no)}`} style={{ display: 'inline-flex', alignItems: 'center' }}>QR labels</a>
             </div>
           </div>
           {allocating && <div style={{ padding: '0 18px' }}><AllocateTag project={pr} existing={(tags.data ?? []).map(t => t.tag_no)} me={me} onDone={() => { setAllocating(false); setTick(t => t + 1) }} /></div>}
