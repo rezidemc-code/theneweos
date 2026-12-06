@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 // Import workers from the ETA Onboarding app into the crew register (AV, 6 Dec 2026): one at a time, or tick many.
@@ -16,8 +16,13 @@ export function guessClass(role: string | null) {
 const name = (w: Worker) => `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim() || 'No name'
 const nice = (s: string | null) => (s ?? '').replace(/_/g, ' ')
 
-export function OnboardingImport({ have, onDone }: { have: Set<string>; onDone: () => void }) {
+type Linked = { id: string; onboarding_id?: string | null; name: string; phone: string | null; email?: string | null }
+// Live link (AV, 6 Dec 2026: "I want that connection with onboarding"): the register checks onboarding each time it opens,
+// keeps linked people's name, phone and email up to date, and shows who is new in onboarding.
+export function OnboardingImport({ have, linked = [], onDone }: { have: Set<string>; linked?: Linked[]; onDone: () => void }) {
   const [list, setList] = useState<Worker[] | null>(null)
+  const [all, setAll] = useState<Worker[] | null>(null)
+  const [checked, setChecked] = useState<{ at: Date; updated: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -30,8 +35,35 @@ export function OnboardingImport({ have, onDone }: { have: Set<string>; onDone: 
     setBusy(false)
     if (error || data?.error) return setErr(data?.error ?? 'Could not reach the onboarding app.')
     const ws = (data.workers ?? []) as Worker[]
-    setList(ws); setCls(Object.fromEntries(ws.map(w => [w.id, guessClass(w.role_title)])))
+    setAll(ws); setCls(Object.fromEntries(ws.map(w => [w.id, guessClass(w.role_title)])))
+    return ws
   }
+  const open = async () => { const ws = all ?? await load(); if (ws) setList(ws) }
+  // Check onboarding when the register opens and refresh linked people's details
+  const linkKey = linked.map(c => `${c.id}:${c.onboarding_id}`).join()
+  useEffect(() => {
+    let off = false
+    ;(async () => {
+      const ws = await load()
+      if (!ws || off) return
+      const byId = new Map(ws.map(w => [w.id, w]))
+      const updated: string[] = []
+      for (const c of linked) {
+        const w = c.onboarding_id ? byId.get(c.onboarding_id) : undefined
+        if (!w) continue
+        const patch: Record<string, string | null> = {}
+        if (name(w) !== 'No name' && name(w) !== c.name) patch.name = name(w)
+        if ((w.phone ?? null) !== (c.phone ?? null) && w.phone) patch.phone = w.phone
+        if (c.email !== undefined && (w.email ?? null) !== (c.email ?? null) && w.email) patch.email = w.email
+        if (Object.keys(patch).length) { const e = await supabase.from('crew').update(patch).eq('id', c.id); if (!e.error) updated.push(name(w)) }
+      }
+      if (off) return
+      setChecked({ at: new Date(), updated })
+      if (updated.length) onDone()
+    })()
+    return () => { off = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkKey])
   const importIds = async (ids: string[]) => {
     const rows = (list ?? []).filter(w => ids.includes(w.id) && !have.has(w.id))
     if (!rows.length) return
@@ -48,14 +80,27 @@ export function OnboardingImport({ have, onDone }: { have: Set<string>; onDone: 
     setNote(`✓ Imported ${rows.map(name).join(', ')}.`); setSel(new Set()); onDone()
   }
 
-  if (!list) return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <h2>Import from onboarding</h2>
-      <p className="muted small">Bring workers across from the ETA Onboarding app. Pick one, or tick as many as you want. People already imported are marked.</p>
-      {err && <p className="small t-bad" role="alert" style={{ marginTop: 8 }}>✕ {err}</p>}
-      <button className="btn" style={{ marginTop: 10 }} disabled={busy} onClick={load}>{busy ? 'Loading…' : '⇣ Show onboarding workers'}</button>
-    </div>
-  )
+  if (!list) {
+    const fresh = (all ?? []).filter(w => !have.has(w.id)).length
+    return (
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="head" style={{ marginBottom: 0 }}>
+          <div><h2>Onboarding link</h2>
+            {err ? <p className="small t-bad" role="alert" style={{ marginTop: 6 }}>✕ {err}</p>
+              : !checked ? <p className="muted small" style={{ marginTop: 6 }}>{busy ? 'Checking the onboarding app…' : 'Not checked yet.'}</p>
+              : <p className="small" style={{ marginTop: 6 }}><span className="status t-ok"><span aria-hidden="true">●</span>Connected</span> <span className="muted">checked {checked.at.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })} · {(all ?? []).length} in onboarding · {(all ?? []).filter(w => have.has(w.id)).length} in the register</span>
+                {fresh > 0 && <><br /><b className="t-warn">! {fresh} new in onboarding, not in the register yet</b></>}
+                {checked.updated.length > 0 && <><br /><span className="t-ok">✓ Details updated from onboarding: {checked.updated.join(', ')}</span></>}</p>}
+          </div>
+          <div className="chips">
+            <button className="btn primary" disabled={busy} onClick={open}>{fresh ? `Review ${fresh} new` : 'Show onboarding workers'}</button>
+            <button className="btn" disabled={busy} onClick={async () => { setChecked(null); await load(); setChecked({ at: new Date(), updated: [] }) }}>Check again</button>
+          </div>
+        </div>
+        <p className="muted small" style={{ marginTop: 8 }}>The register checks the ETA Onboarding app each time it opens. People already linked keep their name, phone and email in step with onboarding. New people are listed for you to import with a classification.</p>
+      </div>
+    )
+  }
   const shown = list.filter(w => !q || `${name(w)} ${w.role_title} ${w.phone} ${w.email}`.toLowerCase().includes(q.toLowerCase()))
   const fresh = shown.filter(w => !have.has(w.id))
   const allOn = fresh.length > 0 && fresh.every(w => sel.has(w.id))
