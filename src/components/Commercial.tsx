@@ -45,7 +45,8 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
   const priced = doc && main ? doc.items.map(i => priceItem(i, main.kind, rates, { margin, crewCostHr: crew?.cost ?? null })) : []
   const f = main?.kind === 'estimate' ? 1 - margin / 100 : null // sell to cost
   const sum = (k: 'labour' | 'hire' | 'transport' | 'design' | 'sundries' | 'other') => priced.reduce((a, p) => a + p[k], 0)
-  const budget = f == null ? null : { labour: sum('labour') * f, hire: sum('hire') * f, transport: sum('transport') * f, other: (sum('design') + sum('sundries') + sum('other')) * f + doc!.sundries.reduce((a, s) => a + (s.amount ?? 0), 0) }
+  const built = priced.reduce((a, p) => a + p.total, 0) > 0
+  const budget = f == null || !built ? null : { labour: sum('labour') * f, hire: sum('hire') * f, transport: sum('transport') * f, other: (sum('design') + sum('sundries') + sum('other')) * f + doc!.sundries.reduce((a, s) => a + (s.amount ?? 0), 0) }
   const budgetMh = priced.reduce((a, p) => a + p.mh, 0)
   const hireWks = Math.max(0, ...(doc?.items ?? []).map(i => i.hire_wks ?? 0))
   const budgetTotal = budget ? budget.labour + budget.hire + budget.transport + budget.other : null
@@ -108,6 +109,7 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
       {!main && <p className="muted small" style={{ marginTop: 10 }}>{all.length ? 'Pick the main works quote to set the budget.' : 'No quotes on this project yet. Price the main works first.'} A quote accepted online becomes the main works automatically.</p>}
       {main && <>
         {main.status !== 'won' && <p className="small t-warn" style={{ marginTop: 8 }}>! {main.quote_no} is not marked won yet. Figures are a forecast on the quote as priced.</p>}
+        {main.kind === 'estimate' && !built && <p className="small t-warn" style={{ marginTop: 8 }}>! {main.quote_no} has a total but no priced items, so there is no cost budget yet. Open the quote and price its items.</p>}
         {main.kind === 'quick' && <p className="small t-warn" style={{ marginTop: 8 }}>! {main.quote_no} is a quick quote: it has prices but no cost build-up. Turn it into an estimate to get a budget.</p>}
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 12 }}>
           {([['Main works', money(contract)], ['Variations approved', money(approvedVar)], ['Variations pending', `${pendingVar.length} · ${money(pendingVar.reduce((a, q) => a + Number(q.total), 0))}`],
