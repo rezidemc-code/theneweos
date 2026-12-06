@@ -3,6 +3,7 @@ import { supabase, type Role, type Tag } from '../lib/supabase'
 import { go } from '../lib/route'
 import { DraftBar, useDraft } from './Draft'
 import { extOf, uploadAll } from '../lib/photo'
+import { enqueueTag } from '../lib/outbox'
 
 export type Action = 'initial' | 'reinspect' | 'dismantle' | 'out-of-service'
 interface Me { id: string; name: string }
@@ -25,7 +26,7 @@ const ZONES = [
 ]
 
 export const canAct = (r: Role | null) => r === 'admin' || r === 'management' || r === 'supervisor' || r === 'yard'
-const localDay = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('en-CA') }
+const localDay = (plus = 0, from?: string) => { const d = from ? new Date(from) : new Date(); d.setDate(d.getDate() + plus); return d.toLocaleDateString('en-CA') }
 
 function YesNo({ value, onChange, label }: { value: boolean | null; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -71,6 +72,71 @@ async function uploadPhotos(projectId: string, tagNo: string, kind: string, file
   return uploadAll(files, (f, i) => `${projectId}/tags/${tagNo}/${kind}-${stamp}-${i}.${extOf(f)}`, { photos: true })
 }
 
+export type ZoneMap = Record<string, { a: ZoneAns | null; note: string }>
+export interface TagJob { action: Action; tag: Tag; me: Me; zones: ZoneMap; yn: Record<string, boolean | null>; txt: Record<string, string>; notes: string; files: File[]; at?: string }
+
+// Does the work of one tag action. Used by the form online, and by the outbox
+// when a record made offline is sent later. `at` is the real device time the
+// person submitted it; a late record never moves a tag that changed after it.
+export async function runTagAction({ action, tag, me, zones, yn, txt, notes, files, at }: TagJob): Promise<{ next: string | null; held: boolean }> {
+  const t = (k: string) => (txt[k] ?? '').trim()
+  // Real device time and the person, even when sent later
+  const stamp = at ? { sent_late: true, done_at_device: at } : {}
+  const kind = action === 'initial' ? 'initial' : action === 'reinspect' ? 'reinspection' : action === 'dismantle' ? 'dismantle' : 'out_of_service'
+  const photos = await uploadPhotos(tag.project_id, tag.tag_no, kind, files)
+  let status: Tag['status']; let status_note: string | null; let extra: Record<string, unknown> = {}
+  let ev: { tone: string; title: string; detail: string }
+  let next: string | null = null
+
+  if (action === 'reinspect' || action === 'initial') {
+    const first = action === 'initial'
+    const defects = ZONES.filter(z => zones[z].a === 'defect')
+    const pass = defects.length === 0
+    const r = await supabase.from('inspections').insert({
+      tag_id: tag.id, inspection_type: first ? 'Initial (handover)' : 'Re-inspection', result: pass ? 'pass' : 'fail', inspector_name: me.name, ...(at ? { inspected_at: at } : {}),
+      notes: pass ? (notes.trim() || null) : defects.map(z => `${z}: ${zones[z].note.trim()}`).join('; '),
+      answers: { zones, photos, notes: notes.trim() || null, placeholder_checklist: true, by_user: me.id, ...stamp },
+    })
+    if (r.error) throw new Error(r.error.message)
+    status = pass ? 'in_service' : 'hold'
+    status_note = pass ? null : `Defect found on ${first ? 'initial inspection' : 're-inspection'}: ${defects.join(', ')}`
+    extra = pass ? { next_inspection_due: localDay(30, at), ...(first && !tag.erected_on ? { erected_on: localDay(0, at) } : {}) } : {}
+    const what = first ? 'initial inspection' : 're-inspection'
+    ev = pass ? { tone: 'ok', title: `Tag ${tag.tag_no} ${first ? 'passed initial inspection' : 're-inspected'}`, detail: first ? 'Pass, ready for handover' : 'Pass, safe to use' } : { tone: 'bad', title: `Tag ${tag.tag_no} failed ${what}`, detail: `${defects.length} defect${defects.length === 1 ? '' : 's'}, do not use` }
+    if (first && pass) next = tag.projects?.job_no ? `handover/${tag.projects.job_no}/${tag.tag_no}` : null
+  } else if (action === 'dismantle') {
+    const cleared = yn.clean === true && yn.left === false && yn.safe === true
+    const answers = { clean: yn.clean, material_left: yn.left, material_left_what: t('left_what') || null, safe_to_hand_back: yn.safe, notes: notes.trim() || null, photos, by_user: me.id, ...stamp }
+    const r = await supabase.from('tag_checklists').insert({ tag_id: tag.id, kind: 'dismantle', answers, outcome: cleared ? 'cleared' : 'not_cleared', by_name: me.name, ...(at ? { created_at: at } : {}) })
+    if (r.error) throw new Error(r.error.message)
+    status = cleared ? 'dismantled' : 'dismantling'
+    const why = [yn.clean === false && 'area not clean', yn.left && `material left: ${t('left_what')}`, yn.safe === false && 'not safe to hand back'].filter(Boolean).join('; ')
+    status_note = cleared ? 'Dismantled, area handed back' : `Dismantle check not cleared: ${why}`
+    ev = cleared ? { tone: 'ok', title: `Tag ${tag.tag_no} dismantled`, detail: 'Area clean, safe to hand back' } : { tone: 'warn', title: `Tag ${tag.tag_no} dismantle not cleared`, detail: why }
+  } else {
+    const answers = { why: t('why'), notified_by_eos: true, why_not_today: t('why_not_today'), photos, by_user: me.id, ...stamp }
+    const r = await supabase.from('tag_checklists').insert({ tag_id: tag.id, kind: 'out_of_service', answers, outcome: 'out_of_service', by_name: me.name, ...(at ? { created_at: at } : {}) })
+    if (r.error) throw new Error(r.error.message)
+    status = 'hold'; status_note = `Out of service: ${t('why')}`
+    ev = { tone: 'bad', title: `Tag ${tag.tag_no} out of service`, detail: t('why') }
+  }
+
+  // Queued offline: if someone else changed the tag after this was done, keep the record but leave the status alone.
+  let held = false
+  if (at) {
+    const cur = await supabase.from('scaffold_tags').select('updated_at').eq('id', tag.id).single()
+    held = !!cur.data?.updated_at && new Date(cur.data.updated_at as string) > new Date(at)
+  }
+  if (!held) {
+    const u = await supabase.from('scaffold_tags').update({ status, status_note, updated_at: new Date().toISOString(), ...extra }).eq('id', tag.id)
+    if (u.error) throw new Error(u.error.message)
+    await supabase.from('events').insert({ project_id: tag.project_id, kind: 'tag', tone: ev.tone, title: ev.title, detail: at ? `${ev.detail} (done offline, sent later)` : ev.detail })
+  } else {
+    await supabase.from('events').insert({ project_id: tag.project_id, kind: 'tag', tone: 'warn', title: `Tag ${tag.tag_no}: late record kept, status not changed`, detail: `${me.name} did this offline at ${new Date(at!).toLocaleString('en-AU')}; the tag changed after that. Check it.` })
+  }
+  return { next, held }
+}
+
 export function TagAction({ action, tag, me, onDone, after }: { action: Action; tag: Tag; me: Me; onDone: () => void; after?: () => void }) {
   const [zones, setZones] = useState<Record<string, { a: ZoneAns | null; note: string }>>(() => Object.fromEntries(ZONES.map(z => [z, { a: null, note: '' }])))
   const [yn, setYn] = useState<Record<string, boolean | null>>({})
@@ -80,6 +146,7 @@ export function TagAction({ action, tag, me, onDone, after }: { action: Action; 
   const [attest, setAttest] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [queued, setQueued] = useState(false)
   const setY = (k: string, v: boolean) => setYn(x => ({ ...x, [k]: v }))
   const setT = (k: string, v: string) => setTxt(x => ({ ...x, [k]: v }))
   const t = (k: string) => (txt[k] ?? '').trim()
@@ -110,49 +177,15 @@ export function TagAction({ action, tag, me, onDone, after }: { action: Action; 
   const submit = async () => {
     if (missing.length) return
     setBusy(true); setErr(null)
+    const job: TagJob = { action, tag, me, zones, yn, txt, notes, files }
     try {
-      const kind = action === 'initial' ? 'initial' : action === 'reinspect' ? 'reinspection' : action === 'dismantle' ? 'dismantle' : 'out_of_service'
-      const photos = await uploadPhotos(tag.project_id, tag.tag_no, kind, files)
-      let status: Tag['status']; let status_note: string | null; let extra: Record<string, unknown> = {}
-      let ev: { tone: string; title: string; detail: string }
-      let next: string | null = null
-
-      if (action === 'reinspect' || action === 'initial') {
-        const first = action === 'initial'
-        const defects = ZONES.filter(z => zones[z].a === 'defect')
-        const pass = defects.length === 0
-        const r = await supabase.from('inspections').insert({
-          tag_id: tag.id, inspection_type: first ? 'Initial (handover)' : 'Re-inspection', result: pass ? 'pass' : 'fail', inspector_name: me.name,
-          notes: pass ? (notes.trim() || null) : defects.map(z => `${z}: ${zones[z].note.trim()}`).join('; '),
-          answers: { zones, photos, notes: notes.trim() || null, placeholder_checklist: true },
-        })
-        if (r.error) throw new Error(r.error.message)
-        status = pass ? 'in_service' : 'hold'
-        status_note = pass ? null : `Defect found on ${first ? 'initial inspection' : 're-inspection'}: ${defects.join(', ')}`
-        extra = pass ? { next_inspection_due: localDay(30), ...(first && !tag.erected_on ? { erected_on: localDay() } : {}) } : {}
-        const what = first ? 'initial inspection' : 're-inspection'
-        ev = pass ? { tone: 'ok', title: `Tag ${tag.tag_no} ${first ? 'passed initial inspection' : 're-inspected'}`, detail: first ? 'Pass, ready for handover' : 'Pass, safe to use' } : { tone: 'bad', title: `Tag ${tag.tag_no} failed ${what}`, detail: `${defects.length} defect${defects.length === 1 ? '' : 's'}, do not use` }
-        if (first && pass) next = tag.projects?.job_no ? `handover/${tag.projects.job_no}/${tag.tag_no}` : null
-      } else if (action === 'dismantle') {
-        const cleared = yn.clean === true && yn.left === false && yn.safe === true
-        const answers = { clean: yn.clean, material_left: yn.left, material_left_what: t('left_what') || null, safe_to_hand_back: yn.safe, notes: notes.trim() || null, photos }
-        const r = await supabase.from('tag_checklists').insert({ tag_id: tag.id, kind: 'dismantle', answers, outcome: cleared ? 'cleared' : 'not_cleared', by_name: me.name })
-        if (r.error) throw new Error(r.error.message)
-        status = cleared ? 'dismantled' : 'dismantling'
-        const why = [yn.clean === false && 'area not clean', yn.left && `material left: ${t('left_what')}`, yn.safe === false && 'not safe to hand back'].filter(Boolean).join('; ')
-        status_note = cleared ? 'Dismantled, area handed back' : `Dismantle check not cleared: ${why}`
-        ev = cleared ? { tone: 'ok', title: `Tag ${tag.tag_no} dismantled`, detail: 'Area clean, safe to hand back' } : { tone: 'warn', title: `Tag ${tag.tag_no} dismantle not cleared`, detail: why }
-      } else {
-        const answers = { why: t('why'), notified_by_eos: true, why_not_today: t('why_not_today'), photos }
-        const r = await supabase.from('tag_checklists').insert({ tag_id: tag.id, kind: 'out_of_service', answers, outcome: 'out_of_service', by_name: me.name })
-        if (r.error) throw new Error(r.error.message)
-        status = 'hold'; status_note = `Out of service: ${t('why')}`
-        ev = { tone: 'bad', title: `Tag ${tag.tag_no} out of service`, detail: t('why') }
+      if (!navigator.onLine) {
+        await enqueueTag({ ...job, at: new Date().toISOString() })
+        await draft.clear()
+        setQueued(true); setBusy(false); scrollTo(0, 0)
+        return
       }
-
-      const u = await supabase.from('scaffold_tags').update({ status, status_note, updated_at: new Date().toISOString(), ...extra }).eq('id', tag.id)
-      if (u.error) throw new Error(u.error.message)
-      await supabase.from('events').insert({ project_id: tag.project_id, kind: 'tag', tone: ev.tone, title: ev.title, detail: ev.detail })
+      const { next } = await runTagAction(job)
       await draft.clear()
       onDone(); if (after) after(); else go(next ?? `tag/${tag.tag_no}`)
     } catch (e) {
@@ -162,6 +195,16 @@ export function TagAction({ action, tag, me, onDone, after }: { action: Action; 
   }
 
   const title = action === 'initial' ? 'Initial inspection' : action === 'reinspect' ? 'Re-inspection' : action === 'dismantle' ? 'Dismantle check' : 'Out of service'
+  if (queued) return (
+    <div className="card" role="status" style={{ marginBottom: 16, borderColor: 'var(--warn)' }}>
+      <h2>⏳ {title} waiting to send: <span className="num">{tag.tag_no}</span></h2>
+      <p style={{ marginTop: 8 }}>No signal, so this is kept on this phone with your name and the time you did it ({new Date().toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}). It sends by itself when signal comes back. Keep EOS open or open it again later.</p>
+      <p className="small muted" style={{ marginTop: 6 }}>The tag status on the server changes only once it has sent.</p>
+      <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+        <button className="btn primary" onClick={() => { onDone(); if (after) after(); else go(`tag/${tag.tag_no}`) }}>{after ? 'Next tag' : 'Done'}</button>
+      </div>
+    </div>
+  )
   return (
     <div className="card" style={{ marginBottom: 16, borderColor: action === 'out-of-service' ? 'var(--bad)' : 'var(--acc)' }}>
       <div className="head" style={{ marginBottom: 4 }}>
@@ -224,6 +267,7 @@ export function TagAction({ action, tag, me, onDone, after }: { action: Action; 
         {missing.length > 0 && <p className="small muted" style={{ marginTop: 6 }}>Still needed: {missing.join(', ')}.</p>}
         {err && <p className="small t-bad" role="alert" style={{ marginTop: 6 }}>✕ {err}</p>}
         <button className="btn primary" style={{ marginTop: 10, width: '100%', maxWidth: 420 }} disabled={busy || missing.length > 0} onClick={submit}>{busy ? 'Saving…' : `Submit ${title.toLowerCase()}`}</button>
+        {!navigator.onLine && <p className="small muted" style={{ marginTop: 6 }}>No signal: this will be kept on this phone and sent when signal returns.</p>}
       </div>
     </div>
   )

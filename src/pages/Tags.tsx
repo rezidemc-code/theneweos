@@ -21,7 +21,7 @@ const FILTERS: [string, (t: Tag) => boolean][] = [
 export function Tags() {
   const [f, setF] = useState(0)
   const [q, setQ] = useState('')
-  const tags = useQuery<Tag[]>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').order('tag_no'))
+  const tags = useQuery<Tag[]>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').order('tag_no'), [], 'tags')
   const rows = (tags.data ?? []).filter(FILTERS[f][1]).filter(t => !q || `${t.tag_no} ${t.location} ${t.projects?.name}`.toLowerCase().includes(q.toLowerCase()))
   return (
     <main>
@@ -60,9 +60,9 @@ const ACTIONS: [Action, string, string][] = [['initial', '✓ Initial inspection
 
 export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: string; role: Role | null; me: { id: string; name: string } }) {
   const [tick, setTick] = useState(0)
-  const t = useQuery<Tag>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').eq('tag_no', tagNo).single(), [tagNo, tick])
+  const t = useQuery<Tag>(() => supabase.from('scaffold_tags').select('*, projects(job_no,name)').eq('tag_no', tagNo).single(), [tagNo, tick], `tag:${tagNo}`)
   const insp = useQuery<{ id: string; inspection_type: string; result: string; notes: string | null; inspector_name: string | null; inspected_at: string; answers: { photos?: string[] } | null }[]>(
-    () => t.data ? supabase.from('inspections').select('*').eq('tag_id', t.data.id).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id, tick])
+    () => t.data ? supabase.from('inspections').select('*').eq('tag_id', t.data.id).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id, tick], `tag-insp:${tagNo}`)
   const checks = useQuery<Check[]>(() => t.data ? supabase.from('tag_checklists').select('*').eq('tag_id', t.data.id).order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id, tick])
   const tasks = useOpenTask(t.data?.id, tick)
   const openTask = (tasks.data ?? []).find(x => x.status === 'open')

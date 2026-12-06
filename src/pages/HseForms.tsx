@@ -57,8 +57,11 @@ function Shell({ title, sub, step, steps, children, footer, draft }: { title: st
 }
 
 function Missing({ list, err }: { list: string[]; err: string | null }) {
+  // HSE forms are not queued: they carry signatures and notices that must go now. The draft stays on the phone.
+  const off = !navigator.onLine
   return <>
-    {err && <span className="small t-bad" role="alert">✕ {err}</span>}
+    {off && <span className="small t-warn" role="status">⚠ No signal. Your answers are saved on this phone; press submit once signal returns.</span>}
+    {err && <span className="small t-bad" role="alert">✕ {off ? 'Not sent: no signal. Nothing is lost, it is saved on this phone.' : err}</span>}
     {!err && list.length > 0 && <span className="small muted">Still needed: {list.join(', ')}.</span>}
   </>
 }

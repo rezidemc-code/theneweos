@@ -1,9 +1,11 @@
+import { setCacheUser } from './lib/useQuery'
+import { idbGet, idbPut } from './lib/local'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, type Profile } from './lib/supabase'
 import { useRoute } from './lib/route'
 import { TopNav } from './components/TopNav'
-import { UpdateBanner, UploadProgress } from './components/Status'
+import { OfflineBar, UpdateBanner, UploadProgress } from './components/Status'
 import { Home } from './pages/Home'
 import { Pending, SignIn } from './pages/Other'
 
@@ -61,7 +63,17 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (!session) { setProfile(null); return }
-    supabase.from('profiles').select('*').eq('id', session.user.id).single().then(({ data, error }) => { setProfile(data); setProfileError(error?.message ?? null) })
+    const uid = session.user.id
+    setCacheUser(uid)
+    // The profile is cached so a signed-in phone still opens with no signal
+    supabase.from('profiles').select('*').eq('id', uid).single().then(async ({ data, error }) => {
+      if (data) { setProfile(data); setProfileError(null); idbPut('cache', `${uid}:profile`, data); return }
+      const c = await idbGet<Profile>('cache', `${uid}:profile`)
+      if (c) setProfile(c); else setProfileError(error?.message ?? 'No signal')
+    }, async () => {
+      const c = await idbGet<Profile>('cache', `${uid}:profile`)
+      if (c) setProfile(c); else setProfileError('No signal, and this phone has no saved copy of your account yet.')
+    })
   }, [session])
 
   // Public QR page works without sign-in
@@ -91,5 +103,5 @@ export default function App() {
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }
-  return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} /><Suspense fallback={<Wait />}>{body}</Suspense><UploadProgress /><UpdateBanner /></>
+  return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} /><OfflineBar userId={profile.id} /><Suspense fallback={<Wait />}>{body}</Suspense><UploadProgress /><UpdateBanner /></>
 }

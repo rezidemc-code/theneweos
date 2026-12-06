@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, type EventRow, type Profile } from '../lib/supabase'
 import { ago } from '../lib/format'
 import { wipeUser } from '../lib/local'
+import { pending } from '../lib/outbox'
 import { ScanButton } from './Qr'
 import { NoticeBell } from './Loop'
 import { SearchButton } from './Search'
@@ -26,7 +27,12 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
   useEffect(() => { setMore(false) }, [page])
   const on = (k: string) => page === k || (k === 'projects' && (page === 'project' || page === 'labels')) || (k === 'clients' && page === 'client') || (k === 'tags' && page === 'tag')
   const tab = ([k, l, i]: [string, string, string]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}><span aria-hidden="true">{i}</span>{l}</a>
-  const signOut = async () => { await wipeUser(profile.id); await supabase.auth.signOut() }
+  const signOut = async () => {
+    // Checks waiting to send are signed work: they stay on the phone and send next time this person signs in
+    const waiting = (await pending(profile.id)).length
+    if (waiting && !confirm(`${waiting} check${waiting === 1 ? ' is' : 's are'} still waiting to send. They stay on this phone and send when you sign in again with signal. Sign out anyway?`)) return
+    await wipeUser(profile.id); await supabase.auth.signOut()
+  }
   const skins = (
     <div className="toggle" role="group" aria-label="Colour mode">
       {[['black', 'Black'], ['eire', 'Green'], ['white', 'White']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)} aria-pressed={theme === k}>{l}</button>)}

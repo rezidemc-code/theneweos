@@ -233,3 +233,9 @@ textarea.field { font: inherit; line-height: 1.5 }
 .pin.on { box-shadow: 0 0 0 3px var(--acc) }
 .plan-pop { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line) }
 @media (prefers-reduced-motion: reduce) { .plan-inner { transition: none } }
+
+/* S17 offline */
+.offline-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px auto 0; max-width: 1280px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: 12px; background: var(--card); font-size: 14px; }
+.offline-bar.off { border-color: var(--bad); }
+.offline-bar > span:nth-child(2) { flex: 1 1 260px; }
+.stale-note { font-size: 12px; color: var(--muted); }

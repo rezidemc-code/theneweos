@@ -19,7 +19,7 @@ const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r ==
 export function Projects({ role }: { role: Role | null }) {
   const [tick, setTick] = useState(0)
   const [adding, setAdding] = useState(location.hash.includes('new'))
-  const q = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'), [tick])
+  const q = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'), [tick], 'projects')
   return (
     <main>
       <div className="head">
@@ -50,8 +50,8 @@ export function Projects({ role }: { role: Role | null }) {
 export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | null; me: { id: string; name: string } }) {
   const [tick, setTick] = useState(0)
   const [allocating, setAllocating] = useState(false)
-  const p = useQuery<Project & { scope_of_works?: string | null; scope_updated_at?: string | null; scope_updated_by_name?: string | null }>(() => supabase.from('projects').select('*, clients(id,name), client_divisions(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo, tick])
-  const tags = useQuery<Tag[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id, tick])
+  const p = useQuery<Project & { scope_of_works?: string | null; scope_updated_at?: string | null; scope_updated_by_name?: string | null }>(() => supabase.from('projects').select('*, clients(id,name), client_divisions(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo, tick], `project:${jobNo}`)
+  const tags = useQuery<Tag[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id, tick], `project-tags:${jobNo}`)
   const gates = useQuery<{ id: string; stage: string; label: string; done: boolean }[]>(() => p.data ? supabase.from('project_gates').select('id,stage,label,done').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
   const contacts = useQuery<{ name: string; role: string; phone: string | null }[]>(() => p.data ? supabase.from('project_contacts').select('name,role,phone').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
 
