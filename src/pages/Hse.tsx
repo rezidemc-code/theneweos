@@ -88,16 +88,30 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
       </div>
 
       <div className="head" style={{ marginBottom: 10 }}>
-        <div className="chips" role="tablist">
-          <a role="tab" aria-selected={showStats} className={`chip ${showStats ? 'on' : ''}`} href="#/hse/stats" style={{ display: 'inline-flex', alignItems: 'center' }}>Dashboard and TRIFR</a>
-          <a role="tab" aria-selected={!showActions && !showTags && !showStats} className={`chip ${!showActions && !showTags && !showStats ? 'on' : ''}`} href="#/hse" style={{ display: 'inline-flex', alignItems: 'center' }}>Register</a>
-          <a role="tab" aria-selected={showTags} className={`chip ${showTags ? 'on' : ''}`} href="#/hse/scaffold" style={{ display: 'inline-flex', alignItems: 'center' }}>Scaffold tags</a>
-          <a role="tab" aria-selected={showActions} className={`chip ${showActions ? 'on' : ''}`} href="#/hse/actions" style={{ display: 'inline-flex', alignItems: 'center' }}>Corrective actions{overdue.length ? ` · ${overdue.length} overdue` : ''}</a>
+        {/* Section and filters as drop-down selectors (AV, 6 Dec 2026) */}
+        <div className="pickers">
+          <label className="picker"><span className="small muted">View</span>
+            <select className="field" value={showStats ? 'stats' : showTags ? 'scaffold' : showActions ? 'actions' : ''} onChange={e => { location.hash = `#/hse${e.target.value ? `/${e.target.value}` : ''}` }}>
+              <option value="stats">Dashboard and TRIFR</option>
+              <option value="">Register</option>
+              <option value="scaffold">Scaffold tags</option>
+              <option value="actions">Corrective actions{overdue.length ? ` (${overdue.length} overdue)` : ''}</option>
+            </select>
+          </label>
+          {!showActions && !showTags && !showStats && <>
+            <label className="picker"><span className="small muted">Form type</span>
+              <select className="field" value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
+                {(['all', 'prestart', 'take5', 'hazard', 'incident', 'investigation'] as const).map(k => <option key={k} value={k}>{k === 'all' ? 'All forms' : KINDS[k].short}</option>)}
+              </select>
+            </label>
+            <label className="picker"><span className="small muted">Status</span>
+              <select className="field" value={open ? 'open' : 'all'} onChange={e => setOpen(e.target.value === 'open')}>
+                <option value="open">Open only</option>
+                <option value="all">Open and closed</option>
+              </select>
+            </label>
+          </>}
         </div>
-        {!showActions && !showTags && !showStats && <div className="chips">
-          {(['all', 'prestart', 'take5', 'hazard', 'incident', 'investigation'] as const).map(k => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === 'all' ? 'All' : KINDS[k].short}</button>)}
-          <button className={`chip ${open ? 'on' : ''}`} aria-pressed={open} onClick={() => setOpen(!open)}>{open ? 'Open only' : 'Open and closed'}</button>
-        </div>}
       </div>
       {(items.error || acts.error) && <div className="card t-bad">Could not load: {items.error ?? acts.error}</div>}
 
