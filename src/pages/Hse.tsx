@@ -1,3 +1,4 @@
+import { DraftsBanner } from '../components/PhoneHome'
 import { lazy, Suspense, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
 const HseDashboard = lazy(() => import('../components/HseDashboard').then(m => ({ default: m.HseDashboard })))
@@ -50,10 +51,10 @@ export function HsePage({ sub, arg, role, me }: { sub?: string; arg?: string; ro
     return <InvestigationForm me={me} incidentRef={location.hash.split('/')[4]} />
   }
   if (sub === 'item' && arg) return <HseItem refNo={decodeURIComponent(arg)} role={role} />
-  return <HseBoard tab={sub} role={role} />
+  return <HseBoard tab={sub} role={role} me={me} />
 }
 
-function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
+function HseBoard({ tab, role, me }: { tab?: string; role: Role | null; me: Me }) {
   const [kind, setKind] = useState<'all' | Kind>('all')
   const [open, setOpen] = useState(true)
   const items = useQuery<Item[]>(() => supabase.from('safety_items').select('*, projects(job_no,name)').order('raised_at', { ascending: false }).limit(300))
@@ -78,6 +79,7 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
         <div className="card"><p className="muted small">Actions open · overdue</p><div className="kpi num">{openActs.length} <span className={overdue.length ? 't-bad' : 'muted'} style={{ fontSize: 22 }}>· {overdue.length}</span></div></div>
       </div>
 
+      {!showTags && <DraftsBanner userId={me.id} />}
       <h2 className={showTags ? 'desk' : ''} style={{ marginBottom: 10 }}>Start a form</h2>
       <div className={`grid ${showTags ? 'desk' : ''}`} style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', marginBottom: 20 }}>
         {(Object.keys(KINDS) as Kind[]).map(k => (

@@ -481,3 +481,11 @@ details[open] > summary .muted.small { display: none }
   .pj-sum-grid .small { font-size: 12px; line-height: 1.2 } .pj-sum-grid b { font-size: 20px }
   .pj-office-h { display: flex !important; justify-content: space-between; align-items: center; width: 100%; text-align: left }
 }
+
+/* ---------- S16 drafts and S17 site you are on, phones only ---------- */
+.drafts { margin-bottom: 12px } .drafts > * + * { margin-top: 8px }
+.draft-row { display: grid !important; gap: 10px; padding: 14px; border-color: var(--warn) }
+.site-here, .site-ask { margin-bottom: 12px; border-color: var(--acc) }
+.site-ask { display: grid !important; gap: 10px }
+@media (max-width: 700px) { .site-here .pj-sum-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
+@media (min-width: 701px) { .pj-sum-grid { display: none } }

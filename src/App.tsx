@@ -114,7 +114,7 @@ export default function App() {
     case 'walk': body = <WalkMode jobNo={decodeURIComponent(arg ?? '')} week={Number(rest[0] ?? 0)} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'bd': body = <BdPage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
-    default: body = <Home />
+    default: body = <Home userId={profile.id} />
   }
   return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} /><OfflineBar userId={profile.id} /><Suspense fallback={<Wait />}>{body}</Suspense><UploadProgress /><UpdateBanner /></>
 }

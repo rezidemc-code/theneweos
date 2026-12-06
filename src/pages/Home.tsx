@@ -1,3 +1,4 @@
+import { DraftsBanner, SiteHere } from '../components/PhoneHome'
 import { supabase, type Project, type Tag } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { daysUntil, money, TAG_STATUS } from '../lib/format'
@@ -6,7 +7,7 @@ import { go } from '../lib/route'
 
 const TONE_COLOR = { ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)', info: 'var(--muted)' } as const
 
-export function Home() {
+export function Home({ userId }: { userId: string }) {
   const projects = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'), [], 'home:projects')
   const tags = useQuery<Tag[]>(() => supabase.from('scaffold_tags').select('*'), [], 'home:tags')
   const insp = useQuery<{ inspected_at: string; result: string }[]>(() => supabase.from('inspections').select('inspected_at,result'), [], 'home:insp')
@@ -30,6 +31,9 @@ export function Home() {
 
   return (
     <main>
+      {/* Phones open on the person's own work: forms they have not finished and the site they are standing on */}
+      <DraftsBanner userId={userId} />
+      <SiteHere userId={userId} />
       <div className="head eos-rise">
         <div><p className="muted small">Good day</p><h1>Operations today</h1></div>
         <span className="pill">Demo data · 3 projects</span>
