@@ -17,7 +17,7 @@ const HEADS: Head[] = [
   { k: 'overview', l: 'Overview' },
   { k: 'operations', l: 'Operations', items: [['projects', 'Projects'], ['clients', 'Clients'], ['quotes', 'Quotes'], ['planner', 'Planner']] },
   { k: 'hse', l: 'HSE' },
-  { k: 'commercial', l: 'Commercial' },
+  { k: 'commercial-menu', l: 'Commercial', items: [['commercial', 'Commercial dashboard'], ['bd', 'BD']] },
   { k: 'yard', l: 'Yard' },
 ]
 const COMMERCIAL_ROLES = ['admin', 'management', 'contract_admin']
@@ -50,10 +50,11 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       {[['black', 'Black'], ['eire', 'Green'], ['white', 'White']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)} aria-pressed={theme === k}>{l}</button>)}
     </div>
   )
-  // BD sits in Operations next to Quotes, only for the named BD team
+  // Commercial menu: the dashboard for admin, management and contract admin; BD for the named BD team (AV, 6 Dec 2026)
   const bd = useBdAccess(profile.id)
-  const tabs = HEADS.filter(h => h.k !== 'commercial' || COMMERCIAL_ROLES.includes(profile.role ?? ''))
-    .map(h => h.items && bd && h.k === 'operations' ? { ...h, items: h.items.flatMap(i => i[0] === 'quotes' ? [['bd', 'BD'] as [string, string], i] : [i]) } : h)
+  const canCommercial = COMMERCIAL_ROLES.includes(profile.role ?? '')
+  const tabs = HEADS.map(h => h.k !== 'commercial-menu' ? h : { ...h, items: h.items!.filter(([k]) => k === 'bd' ? bd : canCommercial) })
+    .filter(h => !h.items || h.items.length > 0)
   return (
     <>
     <header className="top">
