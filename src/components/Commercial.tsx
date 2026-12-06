@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
-import { blankDoc, blankItem, crewCalc, DEFAULT_AGREEMENT, DEFAULT_MARGIN, type Doc, type Item, type LabourCost, layeredRates, priceItem, sellFrom } from '../lib/quoteCalc'
+import { blankDoc, blankItem, crewCalc, DEFAULT_AGREEMENT, DEFAULT_PROFIT, marginOnSell, OVERHEAD_PCT, type Doc, type Item, type LabourCost, layeredRates, priceItem, sellFrom } from '../lib/quoteCalc'
 import { onSite, type Request, type Load } from '../lib/yard'
 
 // Commercial control per project (AV, 6 Dec 2026), baselined on the project's main works quote.
@@ -40,10 +40,11 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
 
   // Budget from the main works quote's own build-up
   const doc = main ? { ...blankDoc(), ...main.doc, items: (main.doc?.items ?? []).map((i: Item) => ({ ...blankItem(), ...i })) } : null
-  const margin = doc?.margin ?? DEFAULT_MARGIN
-  const crew = doc ? crewCalc(doc.crew, costs.data ?? [], doc.agreement ?? DEFAULT_AGREEMENT, margin) : null
-  const priced = doc && main ? doc.items.map(i => priceItem(i, main.kind, rates, { margin, crewCostHr: crew?.cost ?? null })) : []
-  const f = main?.kind === 'estimate' ? 1 - margin / 100 : null // sell to cost
+  const profit = doc?.profit ?? DEFAULT_PROFIT
+  const margin = marginOnSell(profit) * 100 // quoted margin on sell, overhead counted as cost
+  const crew = doc ? crewCalc(doc.crew, costs.data ?? [], doc.agreement ?? DEFAULT_AGREEMENT, profit) : null
+  const priced = doc && main ? doc.items.map(i => priceItem(i, main.kind, rates, { profit, crewCostHr: crew?.cost ?? null })) : []
+  const f = main?.kind === 'estimate' ? 1 / sellFrom(1, profit) : null // sell back to cost
   const sum = (k: 'labour' | 'hire' | 'transport' | 'design' | 'sundries' | 'other') => priced.reduce((a, p) => a + p[k], 0)
   const built = priced.reduce((a, p) => a + p.total, 0) > 0
   const budget = f == null || !built ? null : { labour: sum('labour') * f, hire: sum('hire') * f, transport: sum('transport') * f, other: (sum('design') + sum('sundries') + sum('other')) * f + doc!.sundries.reduce((a, s) => a + (s.amount ?? 0), 0) }
@@ -70,12 +71,12 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
   const revised = contract + approvedVar
   const earned = revised * (project.built_pct / 100)
   const forecastCost = budgetTotal != null ? Math.max(budgetTotal, (labourActual ?? 0) + transportActual + budgetTotal * (1 - project.built_pct / 100)) : null
-  const forecastMargin = forecastCost != null && revised ? (revised - forecastCost) / revised : null
+  const forecastMargin = forecastCost != null && revised ? (revised - forecastCost * (1 + OVERHEAD_PCT / 100)) / revised : null
   const tone = forecastMargin == null ? 't-info' : forecastMargin >= margin / 100 - 0.0005 ? 't-ok' : forecastMargin >= 0 ? 't-warn' : 't-bad'
   const toneWord = forecastMargin == null ? 'No cost baseline' : tone === 't-ok' ? 'On quoted margin' : tone === 't-warn' ? 'Below quoted margin' : 'Forecast loss'
   const unpriced = (work.data ?? []).filter(w => w.kind !== 'contract' && !w.priced)
   const unpricedHrs = unpriced.reduce((a, w) => a + Number(w.hours ?? 0), 0)
-  const unpricedSell = crewCost != null ? sellFrom(unpricedHrs * crewCost, margin) : null
+  const unpricedSell = crewCost != null ? sellFrom(unpricedHrs * crewCost, profit) : null
 
   const setMain = async (id: string) => {
     setBusy(true)
@@ -113,7 +114,7 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
         {main.kind === 'quick' && <p className="small t-warn" style={{ marginTop: 8 }}>! {main.quote_no} is a quick quote: it has prices but no cost build-up. Turn it into an estimate to get a budget.</p>}
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginTop: 12 }}>
           {([['Main works', money(contract)], ['Variations approved', money(approvedVar)], ['Variations pending', `${pendingVar.length} · ${money(pendingVar.reduce((a, q) => a + Number(q.total), 0))}`],
-            ['Revised contract', money(revised)], [`Earned (${project.built_pct}% built)`, money(earned)], ['Quoted margin', `${margin}%`], ['Forecast margin', pct(forecastMargin)]] as [string, string][]).map(([l, v]) =>
+            ['Revised contract', money(revised)], [`Earned (${project.built_pct}% built)`, money(earned)], ['Quoted margin on sell', `${margin.toFixed(1)}%`], ['Forecast margin', pct(forecastMargin)]] as [string, string][]).map(([l, v]) =>
             <div key={l} style={{ background: 'var(--card2)', borderRadius: 12, padding: 12 }}><p className="muted small">{l}</p><div className="num" style={{ font: '700 20px Jost, sans-serif' }}>{v}</div></div>)}
         </div>
         {budget && <div style={{ overflowX: 'auto', marginTop: 12 }}><table className="small">
@@ -128,9 +129,9 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
             <tr><td><b>Total budget cost</b></td><td className="num" style={{ textAlign: 'right' }}><b>{money(budgetTotal!)}</b></td><td className="num" style={{ textAlign: 'right' }}>Forecast final cost <b>{forecastCost == null ? '-' : money(forecastCost)}</b></td><td /></tr>
           </tbody></table></div>}
         {unpriced.length > 0 && <div className="card t-warn" style={{ marginTop: 12 }}>
-          ! {unpriced.length} variation or unsure work record{unpriced.length === 1 ? '' : 's'} not priced yet: {unpricedHrs.toFixed(1)} h{unpricedSell != null ? `, about ${money(unpricedSell)} at the quoted margin` : ''}. Price them as a variation quote so the work gets paid.
+          ! {unpriced.length} variation or unsure work record{unpriced.length === 1 ? '' : 's'} not priced yet: {unpricedHrs.toFixed(1)} h{unpricedSell != null ? `, about ${money(unpricedSell)} at the quoted overhead and profit` : ''}. Price them as a variation quote so the work gets paid.
         </div>}
-        <p className="muted small" style={{ marginTop: 8 }}>Forecast final cost is the greater of the budget, or cost to date plus the budget still to spend at {project.built_pct}% built. Labour and transport actuals use the main works quote's crew, agreement and rates card costs.</p>
+        <p className="muted small" style={{ marginTop: 8 }}>Margins are after the fixed 7% overhead. Forecast final cost is the greater of the budget, or cost to date plus the budget still to spend at {project.built_pct}% built. Labour and transport actuals use the main works quote's crew, agreement and rates card costs.</p>
       </>}
     </div>
   )

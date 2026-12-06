@@ -4,7 +4,7 @@ import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
 import {
-  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_MARGIN, type Doc, type Item, JOB_TYPES, key, type LabourCost, layeredRates, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
+  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_PROFIT, OVERHEAD_PCT, marginOnSell, type Doc, type Item, JOB_TYPES, key, type LabourCost, layeredRates, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
 } from '../lib/quoteCalc'
 import { ClientDocument } from '../components/ClientDocument'
 import { QuoteSend } from '../components/QuoteSend'
@@ -53,11 +53,11 @@ function Txt({ label, value, onChange, disabled, type = 'text', placeholder }: {
 
 function MarginSlider({ value, onChange, disabled, compact }: { value: number; onChange: (v: number) => void; disabled?: boolean; compact?: boolean }) {
   return (
-    <label className="small" style={{ display: 'block' }}>{compact ? 'Margin' : 'Margin on sell'} <b className="num">{value}%</b>
+    <label className="small" style={{ display: 'block' }}>{compact ? `Overhead ${OVERHEAD_PCT}% + profit` : `Profit on cost, after the fixed ${OVERHEAD_PCT}% overhead`} <b className="num">{value}%</b>
       <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <button type="button" className="btn" disabled={disabled || value <= 0} onClick={() => onChange(Math.max(0, value - 1))} aria-label="Lower margin by 1%">−</button>
-        <input type="range" min={0} max={50} step={1} value={value} disabled={disabled} onChange={e => onChange(Number(e.target.value))} aria-label="Margin percent" style={{ flex: 1, minHeight: 48, accentColor: 'var(--acc)' }} />
-        <button type="button" className="btn" disabled={disabled || value >= 50} onClick={() => onChange(Math.min(50, value + 1))} aria-label="Raise margin by 1%">+</button>
+        <button type="button" className="btn" disabled={disabled || value <= 0} onClick={() => onChange(Math.max(0, value - 1))} aria-label="Lower profit by 1%">−</button>
+        <input type="range" min={0} max={50} step={1} value={value} disabled={disabled} onChange={e => onChange(Number(e.target.value))} aria-label="Profit percent" style={{ flex: 1, minHeight: 48, accentColor: 'var(--acc)' }} />
+        <button type="button" className="btn" disabled={disabled || value >= 50} onClick={() => onChange(Math.min(50, value + 1))} aria-label="Raise profit by 1%">+</button>
       </span>
     </label>
   )
@@ -122,12 +122,12 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const setItem = (k: string, p: Partial<Item>) => setDoc({ items: q.doc.items.map(i => (i.key === k ? { ...i, ...p } : i)) })
 
   const agreement = q.doc.agreement ?? DEFAULT_AGREEMENT
-  const margin = q.doc.margin ?? DEFAULT_MARGIN
+  const margin = q.doc.profit ?? DEFAULT_PROFIT // profit % on cost
   const costs = labourCosts.data ?? []
   const agreements = [...new Map(costs.map(c => [c.agreement, c])).values()]
   const agreementRow = agreements.find(a => a.agreement === agreement)
   const crewInfo = crewCalc(q.doc.crew, costs, agreement, margin)
-  const priced = q.doc.items.map(i => priceItem(i, kind, rates, { margin, crewCostHr: crewInfo.cost }))
+  const priced = q.doc.items.map(i => priceItem(i, kind, rates, { profit: margin, crewCostHr: crewInfo.cost }))
   const sundriesCost = q.doc.sundries.reduce((a, s) => a + (s.amount ?? 0), 0)
   const sundriesTotal = kind === 'estimate' ? sellFrom(sundriesCost, margin) : sundriesCost
   const costTotal = priced.reduce((a, p) => a + p.cost, 0) + (kind === 'estimate' ? sundriesCost : 0)
@@ -162,7 +162,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
 
   if (!loaded) return <p className="muted">{msg?.text ?? 'Loading…'}</p>
   const clientName = (clients.data ?? []).find(c => c.id === q.client_id)?.name ?? ''
-  // The client sees sell prices only: estimate sundries are entered at cost, so lift them by the margin here.
+  // The client sees sell prices only: estimate sundries are entered at cost, so add overhead and profit here.
   const clientDoc = kind === 'estimate' ? { ...q.doc, sundries: q.doc.sundries.map(s => ({ ...s, amount: s.amount == null ? null : sellFrom(s.amount, margin) })) } : q.doc
   const docProps = { kind, q: { ...q, quote_no: q.quote_no ?? 'Draft', doc: clientDoc }, clientName, project, preparer: q.created_by_name ?? me.name, priced, total }
   if (view === 'client') return <ClientDocument {...docProps} onBack={() => setView('edit')} />
@@ -261,7 +261,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
                   <select className="field" disabled={locked} value={agreement} onChange={e => setDoc({ agreement: e.target.value })}>
                     {agreements.map(a => <option key={a.agreement} value={a.agreement}>{a.agreement_name}</option>)}
                   </select></label>
-                <MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ margin: v })} />
+                <MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ profit: v })} />
               </div>
             )}
             {editor && agreementRow && <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Labour cost from the rates workbook, {agreementRow.agreement_name}, {agreementRow.period}. Permanent roster-blend cost per hour.</p>}
@@ -271,7 +271,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><h3>Rate calculator</h3>
                   <span className="pill num">avg charge-out {crewInfo.sell != null ? `${money(crewInfo.sell)}/hr` : '-'}</span></div>
                 <table className="small" style={{ marginTop: 6 }}>
-                  <thead><tr><th>Role</th><th>Crew</th><th>Cost/hr</th><th>Sell/hr</th><th>Margin</th></tr></thead>
+                  <thead><tr><th>Role</th><th>Crew</th><th>Cost/hr</th><th>Sell/hr</th><th>Margin on sell</th></tr></thead>
                   <tbody>{crewInfo.rows.map(r => (
                     <tr key={r.role}><td>{r.role}</td><td className="num">{r.n}</td><td className="num">{r.cost == null ? <span className={r.n ? 't-warn' : 'muted'}>{r.n ? '! ' : ''}not in this agreement</span> : money(r.cost)}</td>
                       <td className="num">{r.sell == null ? '-' : money(r.sell)}</td><td className="num">{r.margin == null ? '-' : `${Math.round(r.margin * 100)}%`}</td></tr>))}</tbody>
@@ -332,13 +332,14 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
                 <div><b>Total (ex GST)</b><b className="num" style={{ marginLeft: 'auto' }}>{money(total)}</b></div>
               </div>
               {kind === 'estimate' && <>
-                <div className="grid g3" style={{ marginTop: 14 }}>
+                <div className="grid g4" style={{ marginTop: 14 }}>
                   <div><div className="kpi num">{money(costTotal)}</div><p className="muted small">Cost</p></div>
-                  <div><div className="kpi num">{money(total - costTotal)}</div><p className="muted small">Profit</p></div>
-                  <div><div className="kpi num">{margin}%</div><p className="muted small">Margin on sell · markup {(1 / (1 - margin / 100)).toFixed(2)}×</p></div>
+                  <div><div className="kpi num">{money(costTotal * OVERHEAD_PCT / 100)}</div><p className="muted small">Overhead, fixed {OVERHEAD_PCT}%</p></div>
+                  <div><div className="kpi num">{money(costTotal * margin / 100)}</div><p className="muted small">Profit, {margin}% on cost</p></div>
+                  <div><div className="kpi num">{(marginOnSell(margin) * 100).toFixed(1)}%</div><p className="muted small">Margin on sell · cost × {(1 + OVERHEAD_PCT / 100 + margin / 100).toFixed(2)}</p></div>
                 </div>
-                <div style={{ marginTop: 10, maxWidth: 420 }}><MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ margin: v })} /></div>
-                <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Every line above is cost plus this margin. Costs come from the rates card cost column and the agreement's labour cost. Office only, never on the client document.</p>
+                <div style={{ marginTop: 10, maxWidth: 420 }}><MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ profit: v })} /></div>
+                <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Every line above is cost, plus the fixed 7% overhead, plus this profit, all on cost. Costs come from the rates card cost column and the agreement's labour cost. Office only, never on the client document.</p>
               </>}
             </Section>
           )}
@@ -370,8 +371,8 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
       {/* sticky total bar */}
       <div className="qb-bar">
         <div><p className="muted" style={{ fontSize: 12 }}>TOTAL EX GST</p><div className="num" style={{ font: '700 24px Jost, sans-serif' }}>{money(total)}</div></div>
-        {kind === 'estimate' && editor && <div className="qb-barmargin"><MarginSlider compact value={margin} disabled={locked} onChange={v => setDoc({ margin: v })} />
-          <p className="muted num" style={{ fontSize: 12 }}>Cost {money(costTotal)} · profit {money(total - costTotal)}</p></div>}
+        {kind === 'estimate' && editor && <div className="qb-barmargin"><MarginSlider compact value={margin} disabled={locked} onChange={v => setDoc({ profit: v })} />
+          <p className="muted num" style={{ fontSize: 12 }}>Cost {money(costTotal)} · overhead {money(costTotal * OVERHEAD_PCT / 100)} · profit {money(costTotal * margin / 100)}</p></div>}
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn" disabled={needProject} onClick={() => setView('client')}>Client view</button>
           {!locked && (kind === 'quick' && (isNew || q.status === 'quoting')
@@ -506,7 +507,7 @@ function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }
               {editor && (
                 <details className="qb-details">
                   <summary>Adjust rates (optional) · {[it.adj_labour_m2, it.adj_3t, it.adj_10t, it.adj_ply].some(v => v != null) ? 'modified' : 'standard'}</summary>
-                  <p className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Costs, before margin. Leave blank to use the rates card cost. A value here overrides it for this item only.</p>
+                  <p className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Costs, before overhead and profit. Leave blank to use the rates card cost. A value here overrides it for this item only.</p>
                   <div className="qb-grid">
                     <Num label="Labour cost $ per m²" prefix="$" value={it.adj_labour_m2} onChange={v => onChange({ adj_labour_m2: v })} />
                     <Num label="3t truck $" prefix="$" value={it.adj_3t} onChange={v => onChange({ adj_3t: v })} />
