@@ -4,7 +4,7 @@ import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
 import {
-  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_MARGIN, type Doc, type Item, JOB_TYPES, key, type LabourCost, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
+  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_MARGIN, type Doc, type Item, JOB_TYPES, key, type LabourCost, layeredRates, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
 } from '../lib/quoteCalc'
 import { ClientDocument } from '../components/ClientDocument'
 import { QuoteSend } from '../components/QuoteSend'
@@ -109,15 +109,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
       ?? all.find(c => !c.project_id && c.client_id && c.client_id === q.client_id) ?? all.find(c => c.is_standard)
   }, [cards.data, q.client_id, q.project_id])
   const rates: Rates = useMemo(() => {
-    // Layered (AV, 6 Dec 2026): standard card, then client card, then project card. A blank on a closer card falls back to the one below.
-    const all = cards.data ?? []
-    const layers = [all.find(c => c.is_standard), all.find(c => !c.project_id && c.client_id && c.client_id === q.client_id), q.project_id ? all.find(c => c.project_id === q.project_id) : undefined]
-    const out: Rates = {}
-    for (const c of layers) if (c) for (const i of cardItems.data ?? []) if (i.card_id === c.id && i.code) {
-      const prev = out[i.code] ?? { rate: null, cost: null }
-      out[i.code] = { rate: i.rate == null ? prev.rate : Number(i.rate), cost: i.cost == null ? prev.cost : Number(i.cost) }
-    }
-    return out
+    return layeredRates(cards.data ?? [], cardItems.data ?? [], q.client_id, q.project_id)
   }, [cardItems.data, cards.data, q.client_id, q.project_id])
 
   const mine = isNew || q.created_by === me.id

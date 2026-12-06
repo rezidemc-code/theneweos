@@ -113,3 +113,14 @@ export function crewCalc(crew: Record<string, number>, costs: LabourCost[], agre
   const unset = rows.some(r => r.n > 0 && (r.sell == null || r.cost == null))
   return { rows, people, sell, cost, margin: sell && cost != null ? (sell - cost) / sell : null, markup: sell && cost ? sell / cost : null, unset }
 }
+
+// Rates for a quote, layered (AV, 6 Dec 2026): standard card, then client card, then project card. A blank on a closer card falls back.
+export function layeredRates(cards: { id: string; client_id: string | null; project_id: string | null; is_standard: boolean }[], items: { card_id: string; code: string | null; rate: number | null; cost: number | null }[], clientId: string | null, projectId: string | null): Rates {
+  const layers = [cards.find(c => c.is_standard), cards.find(c => !c.project_id && c.client_id && c.client_id === clientId), projectId ? cards.find(c => c.project_id === projectId) : undefined]
+  const out: Rates = {}
+  for (const c of layers) if (c) for (const i of items) if (i.card_id === c.id && i.code) {
+    const prev = out[i.code] ?? { rate: null, cost: null }
+    out[i.code] = { rate: i.rate == null ? prev.rate : Number(i.rate), cost: i.cost == null ? prev.cost : Number(i.cost) }
+  }
+  return out
+}

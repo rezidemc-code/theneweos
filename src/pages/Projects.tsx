@@ -7,6 +7,7 @@ import { go } from '../lib/route'
 import { TagStatusBadge } from '../components/Status'
 import { MaterialOnSite } from './Yard'
 import { ProjectHse } from '../components/ProjectHse'
+import { Commercial } from '../components/Commercial'
 import { AllocateTag } from '../components/Handover'
 import { canAct } from '../components/TagActions'
 
@@ -74,6 +75,7 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
         <DesignFiles project={pr} role={role} me={me} />
       </div>
       <div style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
+      <div style={{ marginTop: 16 }}><Commercial project={pr} role={role} onChanged={() => setTick(t => t + 1)} /></div>
       <div style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
       <div style={{ marginTop: 16 }}><ProjectHse project={pr} role={role} me={me} /></div>
       <div style={{ marginTop: 16 }}><MaterialOnSite project={{ ...pr, client_id: pr.clients?.id ?? (pr as unknown as { client_id: string }).client_id }} role={role} /></div>
