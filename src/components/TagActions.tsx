@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { supabase, type Role, type Tag } from '../lib/supabase'
 import { go } from '../lib/route'
+import { DraftBar, useDraft } from './Draft'
 
 export type Action = 'initial' | 'reinspect' | 'dismantle' | 'out-of-service'
 interface Me { id: string; name: string }
@@ -88,6 +89,8 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
   const setY = (k: string, v: boolean) => setYn(x => ({ ...x, [k]: v }))
   const setT = (k: string, v: string) => setTxt(x => ({ ...x, [k]: v }))
   const t = (k: string) => (txt[k] ?? '').trim()
+  const draft = useDraft(`tag:${tag.tag_no}:${action}`, me.id, { zones, yn, txt, notes, files },
+    d => { setZones(d.zones); setYn(d.yn); setTxt(d.txt); setNotes(d.notes); setFiles(d.files ?? []) })
 
   // What is still missing before submit
   const missing: string[] = []
@@ -160,6 +163,7 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
       const u = await supabase.from('scaffold_tags').update({ status, status_note, updated_at: new Date().toISOString(), ...extra }).eq('id', tag.id)
       if (u.error) throw new Error(u.error.message)
       await supabase.from('events').insert({ project_id: tag.project_id, kind: 'tag', tone: ev.tone, title: ev.title, detail: ev.detail })
+      await draft.clear()
       onDone(); go(next ?? `tag/${tag.tag_no}`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -175,6 +179,7 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
         <a className="btn" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/tag/${tag.tag_no}`}>Cancel</a>
       </div>
       <p className="muted small">{tag.location} · {tag.scaffold_type} · {tag.duty}</p>
+      <DraftBar d={draft} />
 
       {(action === 'reinspect' || action === 'initial') && <>
         {action === 'initial' && <p className="small" style={{ marginTop: 8 }}>The first inspection before the scaffold is handed over. A pass puts the tag in service and takes you to the handover.</p>}

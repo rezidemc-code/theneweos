@@ -165,3 +165,6 @@ textarea.field { font: inherit; line-height: 1.5 }
 .aq-tick input { width: 22px; height: 22px }
 .aq-doc .cd-accept { display: none }
 @media print { .aq-top, .aq-actions, .aq .card { display: none } .aq { padding: 0 } }
+/* Drafts: offer to resume and the saved chip */
+.draft-offer { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 12px; margin: 10px 0 }
+.draft-chip { font-weight: 700 }

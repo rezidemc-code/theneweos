@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, type EventRow, type Profile } from '../lib/supabase'
 import { ago } from '../lib/format'
+import { wipeUser } from '../lib/local'
 
 const TABS = [['home', 'Home'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
 
@@ -31,7 +32,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
           <button className={theme === 'eire' ? 'on' : ''} onClick={() => setTheme('eire')} aria-pressed={theme === 'eire'}>Green</button>
           <button className={theme === 'white' ? 'on' : ''} onClick={() => setTheme('white')} aria-pressed={theme === 'white'}>White</button>
         </div>
-        <button className="btn" onClick={() => supabase.auth.signOut()} title={profile.email}>Sign out</button>
+        <button className="btn" onClick={async () => { await wipeUser(profile.id); await supabase.auth.signOut() }} title={profile.email}>Sign out</button>
       </div>
       {items.length > 0 && (
         <div className="ticker" aria-label="Latest activity">
