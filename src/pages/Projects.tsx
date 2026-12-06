@@ -5,6 +5,7 @@ import { useQuery } from '../lib/useQuery'
 import { day, money } from '../lib/format'
 import { go } from '../lib/route'
 import { TagStatusBadge } from '../components/Status'
+import { MaterialOnSite } from './Yard'
 
 const STATUSES = ['lead', 'quoted', 'awarded', 'mobilising', 'active', 'on_hold', 'demobilising', 'complete', 'lost']
 const canAdd = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin' || r === 'supervisor'
@@ -70,6 +71,7 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
       </div>
       <div style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
       <div style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
+      <div style={{ marginTop: 16 }}><MaterialOnSite project={{ ...pr, client_id: pr.clients?.id ?? (pr as unknown as { client_id: string }).client_id }} role={role} /></div>
       <div className="grid g2" style={{ marginTop: 16 }}>
         <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
           <div style={{ padding: 18 }}><h2>Scaffold tags</h2></div>
