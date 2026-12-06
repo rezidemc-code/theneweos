@@ -7,6 +7,7 @@ import { pending } from '../lib/outbox'
 import { ScanButton } from './Qr'
 import { NoticeBell } from './Loop'
 import { SearchButton } from './Search'
+import { useBdAccess } from '../lib/bdAccess'
 
 const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['projects', 'Projects', '▦'], ['hse', 'HSE', '✚']]
 // Six headers (AV, 6 Dec 2026). Operations holds the day to day job screens.
@@ -49,7 +50,10 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       {[['black', 'Black'], ['eire', 'Green'], ['white', 'White']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)} aria-pressed={theme === k}>{l}</button>)}
     </div>
   )
+  // BD sits in Operations next to Quotes, only for the named BD team
+  const bd = useBdAccess(profile.id)
   const tabs = HEADS.filter(h => h.k !== 'commercial' || COMMERCIAL_ROLES.includes(profile.role ?? ''))
+    .map(h => h.items && bd && h.k === 'operations' ? { ...h, items: h.items.flatMap(i => i[0] === 'quotes' ? [['bd', 'BD'] as [string, string], i] : [i]) } : h)
   return (
     <>
     <header className="top">
