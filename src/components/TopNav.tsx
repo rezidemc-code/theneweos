@@ -9,7 +9,17 @@ import { NoticeBell } from './Loop'
 import { SearchButton } from './Search'
 
 const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['projects', 'Projects', '▦'], ['hse', 'HSE', '✚']]
-const TABS = [['home', 'Home'], ['overview', 'Overview'], ['clients', 'Clients'], ['projects', 'Projects'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner'], ['commercial', 'Commercial']]
+// Six headers (AV, 6 Dec 2026). Operations holds the day to day job screens.
+type Head = { k: string; l: string; items?: [string, string][] }
+const HEADS: Head[] = [
+  { k: 'home', l: 'Home' },
+  { k: 'overview', l: 'Overview' },
+  { k: 'operations', l: 'Operations', items: [['projects', 'Projects'], ['clients', 'Clients'], ['quotes', 'Quotes'], ['planner', 'Planner']] },
+  { k: 'hse', l: 'HSE' },
+  { k: 'commercial', l: 'Commercial' },
+  { k: 'yard', l: 'Yard' },
+]
+const COMMERCIAL_ROLES = ['admin', 'management', 'contract_admin']
 
 export function TopNav({ page, theme, setTheme, profile }: { page: string; theme: string; setTheme: (t: string) => void; profile: Profile }) {
   const [events, setEvents] = useState<EventRow[]>([])
@@ -39,7 +49,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       {[['black', 'Black'], ['eire', 'Green'], ['white', 'White']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)} aria-pressed={theme === k}>{l}</button>)}
     </div>
   )
-  const tabs = TABS.filter(([k]) => k !== 'commercial' || ['admin', 'management', 'contract_admin'].includes(profile.role ?? ''))
+  const tabs = HEADS.filter(h => h.k !== 'commercial' || COMMERCIAL_ROLES.includes(profile.role ?? ''))
   return (
     <>
     <header className="top">
@@ -78,7 +88,10 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       <div className="modal phone" role="dialog" aria-modal="true" aria-label="More" onClick={e => e.target === e.currentTarget && setMore(false)}>
         <div className="card sheet">
           <div className="head" style={{ marginBottom: 8 }}><h2>More</h2><button className="btn" onClick={() => setMore(false)}>Close</button></div>
-          <div className="sheet-links">{TABS.filter(([k]) => !PHONE.some(p => p[0] === k) && (k !== 'commercial' || ['admin', 'management', 'contract_admin'].includes(profile.role ?? ''))).map(([k, l]) => <a key={k} className="btn" href={`#/${k}`}>{l}</a>)}{profile.role === 'admin' && <a className="btn" href="#/users">Users and roles</a>}{(profile.role === 'admin' || profile.role === 'management') && <a className="btn" href="#/history">Change history</a>}</div>
+          {tabs.filter(h => !PHONE.some(p => p[0] === h.k)).map(h => h.items
+            ? <div key={h.k}><p className="small muted" style={{ margin: '4px 0 6px' }}>{h.l}</p><div className="sheet-links" style={{ marginBottom: 10 }}>{h.items.filter(([k]) => !PHONE.some(p => p[0] === k)).map(([k, l]) => <a key={k} className="btn" href={`#/${k}`}>{l}</a>)}</div></div>
+            : null)}
+          <div className="sheet-links">{tabs.filter(h => !h.items && !PHONE.some(p => p[0] === h.k)).map(h => <a key={h.k} className="btn" href={`#/${h.k}`}>{h.l}</a>)}{profile.role === 'admin' && <a className="btn" href="#/users">Users and roles</a>}{(profile.role === 'admin' || profile.role === 'management') && <a className="btn" href="#/history">Change history</a>}</div>
           <p className="small muted" style={{ margin: '14px 0 6px' }}>Colour</p>{skins}
           {items.length > 0 && <><p className="small muted" style={{ margin: '14px 0 6px' }}>Latest activity</p>
             <div className="list small">{items.slice(0, 6).map(e => <div key={e.id}><span className={`t-${e.tone}`}>●</span><b>{e.title}</b><span className="muted">{ago(e.at)}</span></div>)}</div></>}
@@ -91,11 +104,12 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
   )
 }
 
-// Desktop tabs: as many as fit on one line, the rest go under More (keeps the bar one row at any width)
-function DeskTabs({ tabs, on, page }: { tabs: string[][]; on: (k: string) => boolean; page: string }) {
+// Desktop headers: as many as fit on one line, the rest go under More (keeps the bar one row at any width).
+// A header with items (Operations) opens a menu and lights up when any of its pages is open.
+function DeskTabs({ tabs, on, page }: { tabs: Head[]; on: (k: string) => boolean; page: string }) {
   const box = useRef<HTMLElement>(null), ruler = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(tabs.length)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
   useLayoutEffect(() => {
     const el = box.current, r = ruler.current
     if (!el || !r) return
@@ -112,26 +126,32 @@ function DeskTabs({ tabs, on, page }: { tabs: string[][]; on: (k: string) => boo
     document.fonts?.ready.then(measure)
     return () => ro.disconnect()
   }, [tabs.length])
-  useEffect(() => { setOpen(false) }, [page])
+  useEffect(() => { setOpen(null) }, [page])
   useEffect(() => {
     if (!open) return
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null)
     addEventListener('keydown', esc); return () => removeEventListener('keydown', esc)
   }, [open])
+  const headOn = (h: Head) => h.items ? h.items.some(([k]) => on(k)) : on(h.k)
   const shown = tabs.slice(0, fit), rest = tabs.slice(fit)
-  const restOn = rest.find(([k]) => on(k))
-  const link = ([k, l]: string[]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}>{l}</a>
+  const restOn = rest.find(headOn)
+  const link = ([k, l]: [string, string]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}>{l}</a>
+  const menu = (id: string, label: string, isOn: boolean, body: ReactNode) => (
+    <span className="nav-more-wrap" key={id}>
+      <button className={`nav-more ${isOn ? 'on' : ''}`} aria-expanded={open === id} aria-haspopup="true" onClick={() => setOpen(o => o === id ? null : id)}>{label} <span aria-hidden="true">▾</span></button>
+      {open === id && <>
+        <span className="pop-scrim" onClick={() => setOpen(null)} />
+        <span className="card pop nav-pop">{body}</span>
+      </>}
+    </span>
+  )
   return (
     <nav className="nav desk" aria-label="Main" ref={box}>
-      <div className="nav-ruler" ref={ruler} aria-hidden="true">{tabs.map(([k, l]) => <a key={k}>{l}</a>)}<button className="nav-more">More ▾</button></div>
-      {shown.map(link)}
-      {rest.length > 0 && <span className="nav-more-wrap">
-        <button className={`nav-more ${restOn ? 'on' : ''}`} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)}>{restOn ? restOn[1] : 'More'} <span aria-hidden="true">▾</span></button>
-        {open && <>
-          <span className="pop-scrim" onClick={() => setOpen(false)} />
-          <span className="card pop nav-pop">{rest.map(link)}</span>
-        </>}
-      </span>}
+      <div className="nav-ruler" ref={ruler} aria-hidden="true">{tabs.map(h => h.items ? <button key={h.k} className="nav-more">{h.l} ▾</button> : <a key={h.k}>{h.l}</a>)}<button className="nav-more">More ▾</button></div>
+      {shown.map(h => h.items ? menu(h.k, h.l, headOn(h), h.items.map(link)) : link([h.k, h.l]))}
+      {rest.length > 0 && menu('more', 'More', !!restOn, rest.map(h => h.items
+        ? <span key={h.k} className="nav-group"><span className="small muted nav-group-h">{h.l}</span>{h.items.map(link)}</span>
+        : link([h.k, h.l])))}
     </nav>
   )
 }

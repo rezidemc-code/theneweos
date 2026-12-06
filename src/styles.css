@@ -47,6 +47,7 @@ button, input, select { font: inherit; color: inherit }
 .nav-pop a { min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px; color: var(--muted); font-weight: 600 }
 .nav-pop a:hover, .nav-pop a:focus-visible { background: var(--card2); color: var(--text) }
 .nav-pop a.on { color: var(--text); background: var(--acc-soft) }
+.nav-group { display: grid; gap: 2px; padding-top: 4px } .nav-group-h { padding: 4px 12px 2px; text-transform: uppercase; letter-spacing: .6px; font-weight: 700 }
 .acct-btn { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); cursor: pointer }
 .acct-btn[aria-expanded='true'] { border-color: var(--acc) }
 .avatar { width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--deep); color: #fff; font: 700 13px Jost, Mulish, sans-serif; letter-spacing: .5px; flex: none }
