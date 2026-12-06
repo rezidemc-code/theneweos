@@ -51,7 +51,7 @@ function Txt({ label, value, onChange, disabled, type = 'text', placeholder }: {
   return <label className="small">{label}<input className="field" type={type} disabled={disabled} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} /></label>
 }
 
-function MarginSlider({ value, onChange, disabled, compact }: { value: number; onChange: (v: number) => void; disabled?: boolean; compact?: boolean }) {
+export function MarginSlider({ value, onChange, disabled, compact }: { value: number; onChange: (v: number) => void; disabled?: boolean; compact?: boolean }) {
   return (
     <label className="small" style={{ display: 'block' }}>{compact ? `Overhead ${OVERHEAD_PCT}% + profit` : `Profit on cost, after the fixed ${OVERHEAD_PCT}% overhead`} <b className="num">{value}%</b>
       <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -62,6 +62,8 @@ function MarginSlider({ value, onChange, disabled, compact }: { value: number; o
     </label>
   )
 }
+
+const METRO_AGREEMENTS = ['EA', 'EBA']
 
 /* ---------- builder ---------- */
 export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kind; quoteNo: string; projectId?: string; role: Role | null; me: Me }) {
@@ -121,10 +123,11 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const setDoc = (p: Partial<Doc>) => { setQ(x => ({ ...x, doc: { ...x.doc, ...p } })); setDirty(true) }
   const setItem = (k: string, p: Partial<Item>) => setDoc({ items: q.doc.items.map(i => (i.key === k ? { ...i, ...p } : i)) })
 
-  const agreement = q.doc.agreement ?? DEFAULT_AGREEMENT
+  const agreement = q.rate_profile === 'Metro' && q.doc.agreement && !METRO_AGREEMENTS.includes(q.doc.agreement) ? DEFAULT_AGREEMENT : q.doc.agreement ?? DEFAULT_AGREEMENT
   const margin = q.doc.profit ?? DEFAULT_PROFIT // profit % on cost
   const costs = labourCosts.data ?? []
-  const agreements = [...new Map(costs.map(c => [c.agreement, c])).values()]
+  // Metro quotes are EA or EBA only (AV, 6 Dec 2026)
+  const agreements = [...new Map(costs.map(c => [c.agreement, c])).values()].filter(a => q.rate_profile !== 'Metro' || METRO_AGREEMENTS.includes(a.agreement))
   const agreementRow = agreements.find(a => a.agreement === agreement)
   const crewInfo = crewCalc(q.doc.crew, costs, agreement, margin)
   const priced = q.doc.items.map(i => priceItem(i, kind, rates, { profit: margin, crewCostHr: crewInfo.cost }))
@@ -257,7 +260,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
             </div>
             {editor && (
               <div className="qb-grid" style={{ marginTop: 14, alignItems: 'end' }}>
-                <label className="small">Agreement, sets labour cost
+                <label className="small">{q.rate_profile === 'Metro' ? 'Agreement (Metro: EA or EBA), sets labour cost' : 'Agreement, sets labour cost'}
                   <select className="field" disabled={locked} value={agreement} onChange={e => setDoc({ agreement: e.target.value })}>
                     {agreements.map(a => <option key={a.agreement} value={a.agreement}>{a.agreement_name}</option>)}
                   </select></label>

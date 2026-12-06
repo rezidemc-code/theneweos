@@ -3,12 +3,13 @@ import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { day, money } from '../lib/format'
 import { go } from '../lib/route'
-import { QuoteBuilder } from './QuoteBuilder'
+import { QuoteBuilder, MarginSlider } from './QuoteBuilder'
+import { sellFrom, OVERHEAD_PCT } from '../lib/quoteCalc'
 
 type Tab = 'quick' | 'rates' | 'estimate'
 type Kind = 'quick' | 'estimate'
 interface Me { id: string; name: string }
-interface Card { id: string; name: string; client_id: string | null; project_id: string | null; is_standard: boolean; notes: string | null; clients?: { name: string } | null; projects?: { job_no: string; name: string } | null }
+interface Card { id: string; name: string; client_id: string | null; project_id: string | null; is_standard: boolean; notes: string | null; profit_pct: number; clients?: { name: string } | null; projects?: { job_no: string; name: string } | null }
 interface CardItem { id: string; card_id: string; category: string; code: string | null; description: string; unit: string; rate: number | null; cost: number | null; sort: number }
 interface QuoteRow {
   id: string; quote_no: string; kind: Kind; title: string; status: string; total: number; sent_on: string | null; created_at: string
@@ -111,6 +112,23 @@ function RatesCard({ editor }: { editor: boolean }) {
   const card = (cards.data ?? []).find(c => c.id === sel) ?? (cards.data ?? [])[0]
   const ci = (items.data ?? []).filter(i => i.card_id === card?.id)
   const unset = ci.filter(i => i.rate == null).length
+  const [profitDraft, setProfitDraft] = useState<number | null>(null)
+  const cardProfit = Number(card?.profit_pct ?? 18)
+  const profit = profitDraft ?? cardProfit
+  const rateOf = (cost: number, p = cardProfit) => Math.round(sellFrom(cost, p) * 100) / 100
+  const drift = ci.filter(i => i.cost != null && i.rate !== rateOf(Number(i.cost))).length
+  const noCost = ci.filter(i => i.cost == null).length
+  // Every rate with a cost becomes cost + 7% overhead + profit (AV, 6 Dec 2026)
+  const setFromCost = async () => {
+    if (!card) return
+    const e = await supabase.from('rate_cards').update({ profit_pct: profit }).eq('id', card.id)
+    if (e.error) return fail(e.error)
+    for (const i of ci.filter(x => x.cost != null)) {
+      const r = await supabase.from('rate_card_items').update({ rate: rateOf(Number(i.cost), profit) }).eq('id', i.id)
+      if (r.error) return fail(r.error)
+    }
+    setProfitDraft(null); refresh()
+  }
   const fail = (e: { message: string } | null) => { if (e) setMsg(e.message); else { setMsg(null); refresh() } }
 
   const update = async (id: string, p: Partial<CardItem>) => fail((await supabase.from('rate_card_items').update(p).eq('id', id)).error)
@@ -133,7 +151,7 @@ function RatesCard({ editor }: { editor: boolean }) {
     <div className="grid" style={{ gridTemplateColumns: 'minmax(220px,1fr) 3fr' }}>
       <div className="grid" style={{ alignContent: 'start' }}>
         {(cards.data ?? []).map(c => (
-          <button key={c.id} className="card click" style={{ textAlign: 'left', borderColor: card?.id === c.id ? 'var(--acc)' : undefined }} onClick={() => setSel(c.id)}>
+          <button key={c.id} className="card click" style={{ textAlign: 'left', borderColor: card?.id === c.id ? 'var(--acc)' : undefined }} onClick={() => { setSel(c.id); setProfitDraft(null) }}>
             <h3>{c.name}</h3><p className="muted small">{c.is_standard ? 'Used when a client has no card of its own' : c.projects ? `Project rates · Job ${c.projects.job_no}` : c.clients?.name}</p>
           </button>
         ))}
@@ -157,18 +175,27 @@ function RatesCard({ editor }: { editor: boolean }) {
           </div>
         </div>
         {msg && <p className="small t-bad" role="alert" style={{ padding: '0 18px' }}>✕ {msg}</p>}
+        {editor && card && <div style={{ padding: '0 18px 14px', display: 'flex', gap: 14, alignItems: 'end', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 320px' }}><MarginSlider value={profit} onChange={setProfitDraft} /></div>
+          <button className="btn primary" onClick={setFromCost} disabled={profit === cardProfit && drift === 0}>Set rates from cost at {OVERHEAD_PCT}% + {profit}%</button>
+          <p className="muted small" style={{ flexBasis: '100%' }}>Rate = cost + {OVERHEAD_PCT}% overhead + {cardProfit}% profit, all on cost. A rate with a cost is worked out, not typed; change the cost or the profit.
+            {drift > 0 && <span className="t-warn"> ! {drift} rate{drift === 1 ? '' : 's'} not yet at this setting.</span>}
+            {noCost > 0 && <span className="t-warn"> ! {noCost} item{noCost === 1 ? ' has' : 's have'} no cost, so the rate is typed by hand.</span>}</p>
+        </div>}
         <table>
-          <thead><tr><th>Category</th><th>Item</th><th>Unit</th><th style={{ textAlign: 'right' }}>Rate (ex GST)</th>{editor && <th style={{ textAlign: 'right' }}>Cost, internal</th>}{editor && <th />}</tr></thead>
+          <thead><tr><th>Category</th><th>Item</th><th>Unit</th><th style={{ textAlign: 'right' }}>{editor ? 'Charge-out rate (ex GST)' : 'Rate (ex GST)'}</th>{editor && <th style={{ textAlign: 'right' }}>Cost, internal</th>}{editor && <th />}</tr></thead>
           <tbody>
             {CATS.flatMap(cat => ci.filter(i => i.category === cat)).concat(ci.filter(i => !CATS.includes(i.category))).map(i => editor ? (
               <tr key={i.id}>
                 <td><select className="field" style={{ minHeight: 40 }} defaultValue={i.category} onChange={e => update(i.id, { category: e.target.value })} aria-label="Category">{CATS.map(c => <option key={c}>{c}</option>)}</select></td>
                 <td><input className="field" style={{ minHeight: 40 }} defaultValue={i.description} onBlur={e => e.target.value !== i.description && update(i.id, { description: e.target.value })} aria-label="Item" /></td>
                 <td><input className="field" style={{ minHeight: 40, width: 90 }} defaultValue={i.unit} onBlur={e => e.target.value !== i.unit && update(i.id, { unit: e.target.value })} aria-label="Unit" /></td>
-                <td style={{ textAlign: 'right' }}><input className="field num" style={{ minHeight: 40, width: 120, textAlign: 'right', borderColor: i.rate == null ? 'var(--warn)' : undefined }} type="number" min={0} step="any" placeholder="Not set" defaultValue={i.rate ?? ''}
-                  onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.rate) update(i.id, { rate: v }) }} aria-label={`Rate for ${i.description}`} /></td>
-                <td style={{ textAlign: 'right' }}><input className="field num" style={{ minHeight: 40, width: 110, textAlign: 'right' }} type="number" min={0} step="any" placeholder="-" defaultValue={i.cost ?? ''}
-                  onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.cost) update(i.id, { cost: v }) }} aria-label={`Internal cost for ${i.description}`} /></td>
+                <td style={{ textAlign: 'right' }}>{i.cost != null
+                  ? <span className="num" title="Worked out from cost">{i.rate == null ? '-' : money(i.rate)}{i.rate !== rateOf(Number(i.cost)) && <span className="small t-warn"> ! {money(rateOf(Number(i.cost)))} at {cardProfit}%</span>}</span>
+                  : <input key={`r${i.id}${i.rate}`} className="field num" style={{ minHeight: 40, width: 120, textAlign: 'right', borderColor: 'var(--warn)' }} type="number" min={0} step="any" placeholder="Not set" defaultValue={i.rate ?? ''}
+                  onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.rate) update(i.id, { rate: v }) }} aria-label={`Rate for ${i.description}, no cost so typed by hand`} />}</td>
+                <td style={{ textAlign: 'right' }}><input key={`c${i.id}${i.cost}`} className="field num" style={{ minHeight: 40, width: 110, textAlign: 'right' }} type="number" min={0} step="any" placeholder="-" defaultValue={i.cost ?? ''}
+                  onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.cost) update(i.id, v == null ? { cost: null } : { cost: v, rate: rateOf(v) }) }} aria-label={`Internal cost for ${i.description}`} /></td>
                 <td><button className="btn" style={{ minHeight: 40 }} onClick={() => removeItem(i.id)} aria-label={`Remove ${i.description}`}>✕</button></td>
               </tr>
             ) : (
@@ -178,14 +205,14 @@ function RatesCard({ editor }: { editor: boolean }) {
             {ci.length === 0 && <tr><td colSpan={5} className="muted">No items on this card yet.</td></tr>}
           </tbody>
         </table>
-        {editor && <LabourCosts />}
+        {editor && <LabourCosts profit={cardProfit} />}
       </div>
     </div>
   )
 }
 
 // Labour cost per hour by agreement (AV, 6 Dec 2026), read-only, from the scaffolder rates workbook.
-function LabourCosts() {
+function LabourCosts({ profit }: { profit: number }) {
   const rows = useQuery<{ agreement: string; agreement_name: string; classification: string; cost_hr: number; casual_cost_hr: number | null; period: string | null; flag: string | null }[]>(
     () => supabase.from('labour_costs').select('agreement,agreement_name,classification,cost_hr,casual_cost_hr,period,flag').order('agreement'))
   const CL = ['Basic Scaffolder', 'Intermediate Scaffolder', 'Advanced Scaffolder', 'Leading Hand', 'Supervisor']
@@ -193,13 +220,13 @@ function LabourCosts() {
   const cell = (a: string, c: string) => (rows.data ?? []).find(r => r.agreement === a && r.classification === c)
   return (
     <div style={{ padding: 18, borderTop: '1px solid var(--line)' }}>
-      <h3>Labour cost per hour, internal</h3>
-      <p className="muted small">From the scaffolder rates workbook. Permanent roster-blend cost. Estimates use these with the margin slider. Same for every project.</p>
+      <h3>Labour cost and charge-out per hour</h3>
+      <p className="muted small">From the scaffolder rates workbook. Permanent roster-blend cost, with the charge-out at cost + {OVERHEAD_PCT}% overhead + {profit}% profit underneath. Metro quotes use EA or EBA. Same for every project.</p>
       <div style={{ overflowX: 'auto', marginTop: 8 }}><table className="small">
         <thead><tr><th>Agreement</th>{CL.map(c => <th key={c} style={{ textAlign: 'right' }}>{c}</th>)}</tr></thead>
         <tbody>{ags.map(a => <tr key={a.agreement}>
-          <td><b>{a.agreement_name}</b><div className="muted">{a.period}</div>{a.flag && <div className="t-warn">! {a.flag}</div>}</td>
-          {CL.map(c => { const x = cell(a.agreement, c); return <td key={c} className="num" style={{ textAlign: 'right' }}>{x ? money(Number(x.cost_hr)) : <span className="muted">-</span>}</td> })}
+          <td><b>{a.agreement_name}</b>{['EA', 'EBA'].includes(a.agreement) && <div className="t-ok">✓ Metro</div>}<div className="muted">{a.period}</div>{a.flag && <div className="t-warn">! {a.flag}</div>}</td>
+          {CL.map(c => { const x = cell(a.agreement, c); return <td key={c} className="num" style={{ textAlign: 'right' }}>{x ? <>{money(Number(x.cost_hr))}<div className="muted">sells {money(sellFrom(Number(x.cost_hr), profit))}</div></> : <span className="muted">-</span>}</td> })}
         </tr>)}</tbody>
       </table></div>
     </div>
