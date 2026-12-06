@@ -1,3 +1,4 @@
+import { OnboardingImport } from '../components/OnboardingImport'
 import { useMemo, useRef, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
@@ -592,7 +593,7 @@ export function PlannerPage({ sub, role }: { sub?: string; role: Role | null }) 
   )
 }
 
-interface CrewRow { id: string; name: string; classification: string; phone: string | null; active: boolean }
+interface CrewRow { id: string; name: string; classification: string; phone: string | null; active: boolean; onboarding_id?: string | null }
 interface Assign { id: string; crew_id: string; project_id: string | null; day: string; note: string | null }
 const monday = (d: Date) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x }
 const iso = (d: Date) => d.toLocaleDateString('en-CA')
@@ -671,6 +672,7 @@ function Crew({ role }: { role: Role | null }) {
   const rows = crew.data ?? []
   const exportRows = () => [['Name', 'Classification', 'Phone', 'Active'], ...rows.map(c => [c.name, c.classification, c.phone, c.active ? 'Yes' : 'No'])]
   return <>
+    {can && <OnboardingImport have={new Set(rows.map(c => c.onboarding_id).filter(Boolean) as string[])} onDone={() => setTick(t => t + 1)} />}
     {can && <div className="card" style={{ marginBottom: 16 }}>
       <h2>Add crew member</h2>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', marginTop: 10 }}>
