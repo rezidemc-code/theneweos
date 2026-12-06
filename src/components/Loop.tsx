@@ -1,3 +1,5 @@
+import { Sheet } from './Sheet'
+import { Ico } from './Icons'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
@@ -116,11 +118,9 @@ export function NoticeBell({ userId }: { userId: string }) {
     if (n.href) go(n.href)
   }
   return <>
-    <button className="btn bell" onClick={() => setOpen(true)} aria-label={`Notices, ${unread} unread`}><span aria-hidden="true">🔔︎</span>{unread > 0 && <b className="bell-n">{unread}</b>}</button>
+    <button className="btn bell" onClick={() => setOpen(true)} aria-label={`Notices, ${unread} unread`}><Ico.bell />{unread > 0 && <b className="bell-n">{unread}</b>}</button>
     {open && (
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Notices" onClick={e => e.target === e.currentTarget && setOpen(false)}>
-        <div className="card modal-card">
-          <div className="head" style={{ marginBottom: 8 }}><h2>Notices</h2><span className="chips">{unread > 0 && <button className="btn" onClick={readAll}>Mark all read</button>}<button className="btn" onClick={() => setOpen(false)}>Close</button></span></div>
+      <Sheet label="Notices" title="Notices" onClose={() => setOpen(false)} actions={unread > 0 && <button className="btn" onClick={readAll}>Mark all read</button>}>
           <div className="list small">
             {rows.map(n => (
               <button key={n.id} className="notice" onClick={() => openOne(n)}>
@@ -132,8 +132,7 @@ export function NoticeBell({ userId }: { userId: string }) {
             {!rows.length && <p className="muted">No notices yet.</p>}
           </div>
           <PushToggle />
-        </div>
-      </div>
+      </Sheet>
     )}
   </>
 }

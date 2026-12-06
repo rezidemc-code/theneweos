@@ -1,3 +1,4 @@
+import { SharePdf } from '../components/SharePdf'
 import { InspectionRuns } from '../components/Runs'
 import { OnboardingImport } from '../components/OnboardingImport'
 import { Schedule } from '../components/Schedule'
@@ -445,7 +446,7 @@ function Dockets({ refNo }: { refNo: string }) {
   const loads = (loadsQ.data ?? []).filter(l => l.lines.length)
   return (
     <main style={{ maxWidth: 900 }}>
-      <div className="head no-print"><a href={`#/yard/req/${r.ref}`} className="muted small">← {r.ref}</a><button className="btn primary" onClick={() => window.print()}>Print dockets</button></div>
+      <div className="head no-print"><a href={`#/yard/req/${r.ref}`} className="muted small">← {r.ref}</a><span className="chips"><SharePdf className="phone" pick=".docket" name={`${r.ref} dispatch dockets.pdf`} title={`Dispatch dockets ${r.ref}`} what={`dispatch dockets ${r.ref}`} projectId={r.project_id} /><button className="btn primary" onClick={() => window.print()}>Print dockets</button></span></div>
       {loads.map(ld => {
         const cap = (TRUCKS[ld.truck]?.t ?? 8) * 1000
         const groups = [...new Set(ld.lines.map(x => x.group))]

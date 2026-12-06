@@ -1,3 +1,4 @@
+import { OneByOne, useIsPhone } from './OneByOne'
 import { useRef, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
 import { removeRow } from '../lib/safe'
@@ -224,6 +225,7 @@ export function ProjectQuotes({ project, role }: { project: Proj; role: Role | n
 interface WR { id: string; ref: string | null; kind: 'contract' | 'variation' | 'unsure'; description: string; hours: number | null; value: number | null; priced: boolean; worked_on: string; created_by_name: string | null }
 const KIND: Record<WR['kind'], [string, string, string]> = { contract: ['Contract', 't-ok', '✓'], variation: ['Variation', 't-warn', '±'], unsure: ['Unsure', 't-info', '?'] }
 export function WorkRecords({ project, role, me }: { project: Proj; role: Role | null; me: Me }) {
+  const phone = useIsPhone()
   const [tick, setTick] = useState(0)
   const [adding, setAdding] = useState(false)
   const [armed, setArmed] = useState<string | null>(null)
@@ -261,14 +263,7 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
     if (r.error) setErr(r.error.message); else setTick(t => t + 1)
   }
 
-  return (
-    <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
-      <div style={{ padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div><h2>Work records</h2><p className="muted small num">{list.length} record{list.length === 1 ? '' : 's'} · {hours} hrs{toPrice > 0 ? ` · ${toPrice} variation or unsure not priced` : ''}</p></div>
-        <button className="btn primary" onClick={() => setAdding(a => !a)}>{adding ? 'Cancel' : '+ Add work record'}</button>
-      </div>
-      {adding && (
-        <div style={{ padding: '0 18px 16px', display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))' }}>
+  const wrFields = <>
           <label className="small">Type
             <select className="field" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as WR['kind'] })}>
               <option value="contract">Contract works</option><option value="variation">Variation</option><option value="unsure">Unsure, check with PM</option>
@@ -278,6 +273,19 @@ export function WorkRecords({ project, role, me }: { project: Proj; role: Role |
           {editor && <label className="small">Value ex GST<input className="field num" type="number" min={0} step="any" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} placeholder="Optional" /></label>}
           <label className="small" style={{ gridColumn: '1 / -1' }}>What was done
             <textarea className="field" rows={3} style={{ width: '100%' }} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="Where, what, who asked for it" /></label>
+  </>
+  return (
+    <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div style={{ padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div><h2>Work records</h2><p className="muted small num">{list.length} record{list.length === 1 ? '' : 's'} · {hours} hrs{toPrice > 0 ? ` · ${toPrice} variation or unsure not priced` : ''}</p></div>
+        <button className="btn primary" onClick={() => setAdding(a => !a)}>{adding ? 'Cancel' : '+ Add work record'}</button>
+      </div>
+      {adding && (phone
+        ? <div style={{ padding: '0 12px 12px' }}><OneByOne label="Work record" onBack={() => setAdding(false)} backLabel="Cancel" footer={<button className="btn primary" onClick={add}>Save work record</button>}>
+          {wrFields}
+        </OneByOne></div>
+        : <div style={{ padding: '0 18px 16px', display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))' }}>
+          {wrFields}
           <div style={{ gridColumn: '1 / -1' }}><button className="btn primary" onClick={add}>Save work record</button></div>
         </div>
       )}

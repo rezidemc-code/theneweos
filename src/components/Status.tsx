@@ -80,15 +80,17 @@ export function SyncChip({ userId }: { userId: string }) {
     : s.error ? ['t-bad', '✕', 'Not saved']
     : s.inflight > 0 ? ['t-info', '⏳', 'Saving…']
     : n > 0 ? ['t-warn', '⏳', `${n} waiting to send`]
-    : ['t-ok', '✓', s.savedAt ? `Saved ${new Date(s.savedAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}` : 'Up to date']
+    : ['t-ok', '✓', s.savedAt ? 'Saved' : 'Up to date']
+  // S01: on a phone the chip keeps one word; the time shows on wider screens and in the pop-up
+  const at = !online || s.error || s.inflight > 0 || n > 0 || !s.savedAt ? '' : ` ${new Date(s.savedAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}`
   const detail = !online ? 'No signal. What you finish is kept on this phone and sends when signal returns.'
     : s.error ? `Your last change did not save: ${s.error.msg}. Check it and try again.`
     : n > 0 ? `${n} saved on this phone, sending now.${stuck ? ` Last try: ${stuck.lastError}` : ''}`
-    : 'Everything you changed is saved to EOS.'
+    : `Everything you changed is saved to EOS${at ? ` (last save${at})` : ''}.`
   return (
     <span style={{ position: 'relative' }}>
       <button className={`status sync-chip ${tone}`} aria-live="polite" aria-expanded={open} onClick={() => setOpen(o => !o)} title={detail}>
-        <span aria-hidden="true">{icon}</span>{word}
+        <span aria-hidden="true">{icon}</span>{word}{at && <span className="sync-long">{at.trim()}</span>}
       </button>
       {open && <span className="sync-pop card small" role="status">
         {detail}

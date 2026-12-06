@@ -9,6 +9,7 @@ import { go } from '../lib/route'
 import { TagStatusBadge } from '../components/Status'
 import { QrCode, publicTagUrl } from '../components/Qr'
 import { ClientNotices, RectifyCard, useOpenTask } from '../components/Loop'
+import { TagDock } from '../components/TagDock'
 
 const FILTERS: [string, (t: Tag) => boolean][] = [
   ['All', () => true],
@@ -71,8 +72,16 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
   if (!t.data) return <main><div className="card">Tag {tagNo} not found. <a href="#/hse/scaffold">Back to the scaffold tag register</a></div></main>
   const tag = t.data
   const publicUrl = publicTagUrl(tag.tag_no)
+  const inspected = (insp.data ?? []).length > 0
+  const handed = (tag as { handed_over_on?: string | null }).handed_over_on
+  // S05: the same next step the card shows, for the phone dock
+  const next = !canAct(role) || act || tag.status === 'dismantled' || insp.loading || openTask ? null
+    : !inspected ? { label: 'Start initial inspection', href: `#/tag/${tag.tag_no}/initial` }
+    : !handed && tag.status === 'in_service' && tag.projects?.job_no ? { label: 'Go to handover', href: `#/handover/${tag.projects.job_no}/${tag.tag_no}` }
+    : null
+  const dock = !act && tag.status !== 'dismantled'
   return (
-    <main>
+    <main className={dock ? 'has-dock' : ''}>
       <a href="#/hse/scaffold" className="muted small">← HSE · Scaffold tags</a>
       <div className="head" style={{ marginTop: 8 }}>
         <div><p className="muted small num">{tag.projects?.job_no} {tag.projects?.name}</p><h1 className="num">{tag.tag_no}</h1></div>
@@ -84,12 +93,12 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
         if (openTask) return <RectifyCard task={openTask} tag={tag} me={me} canAct={canAct(role)} onDone={() => setTick(x => x + 1)} />
         const inspected = (insp.data ?? []).length > 0
         const handed = (tag as { handed_over_on?: string | null }).handed_over_on
-        if (!inspected && canAct(role)) return <div className="card" style={{ marginBottom: 16, borderColor: 'var(--acc)' }}><div className="head" style={{ marginBottom: 0 }}><div><p className="muted small">Next step</p><h2>Initial inspection</h2><p className="muted small">Every zone Pass, Defect or N/A, with photos. A pass goes straight to the handover.</p></div><a className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/tag/${tag.tag_no}/initial`}>Start initial inspection</a></div></div>
-        if (inspected && !handed && tag.status === 'in_service' && tag.projects?.job_no) return <div className="card" style={{ marginBottom: 16, borderColor: 'var(--acc)' }}><div className="head" style={{ marginBottom: 0 }}><div><p className="muted small">Next step</p><h2>Hand over to the client</h2><p className="muted small">The certificate includes the inspection. Send it to the client or save the PDF.</p></div><a className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/handover/${tag.projects.job_no}/${tag.tag_no}`}>Go to handover</a></div></div>
+        if (!inspected && canAct(role)) return <div className="card" style={{ marginBottom: 16, borderColor: 'var(--acc)' }}><div className="head" style={{ marginBottom: 0 }}><div><p className="muted small">Next step</p><h2>Initial inspection</h2><p className="muted small">Every zone Pass, Defect or N/A, with photos. A pass goes straight to the handover.</p></div><a className="btn primary desk" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/tag/${tag.tag_no}/initial`}>Start initial inspection</a></div></div>
+        if (inspected && !handed && tag.status === 'in_service' && tag.projects?.job_no) return <div className="card" style={{ marginBottom: 16, borderColor: 'var(--acc)' }}><div className="head" style={{ marginBottom: 0 }}><div><p className="muted small">Next step</p><h2>Hand over to the client</h2><p className="muted small">The certificate includes the inspection. Send it to the client or save the PDF.</p></div><a className="btn primary desk" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/handover/${tag.projects.job_no}/${tag.tag_no}`}>Go to handover</a></div></div>
         return null
       })()}
       {canAct(role) && !act && tag.status !== 'dismantled' && (
-        <div className="chips" style={{ marginBottom: 16 }}>
+        <div className="chips desk" style={{ marginBottom: 16 }}>
           {ACTIONS.filter(([k]) => ((insp.data ?? []).length ? k !== 'initial' : k !== 'reinspect') && !(openTask && k === 'reinspect')).map(([k, l, c]) => <a key={k} className={`btn ${c}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }} href={`#/tag/${tag.tag_no}/${k}`}>{l}</a>)}
         </div>
       )}
@@ -145,6 +154,7 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
         </div>
       </div>
       <TagMaterial tag={tag} role={role} me={me} />
+      {dock && <TagDock tag={tag} next={next} canAct={canAct(role)} secondary={canAct(role) ? ACTIONS.filter(([k]) => k !== 'out-of-service' && (inspected ? k !== 'initial' : k !== 'reinspect') && !(openTask && k === 'reinspect') && !(next && next.href.endsWith(`/${k}`))).map(([k, l]) => ({ label: l, href: `#/tag/${tag.tag_no}/${k}` })) : []} publicUrl={publicUrl} />}
     </main>
   )
 }
