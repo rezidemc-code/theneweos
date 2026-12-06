@@ -112,7 +112,8 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
             <div><span className="muted">Erected</span><span className="num" style={{ marginLeft: 'auto' }}>{day(tag.erected_on)}</span></div>
             <div><span className="muted">Next inspection</span><span className="num" style={{ marginLeft: 'auto' }}>{day(tag.next_inspection_due)}</span></div>
           </div>
-          <p className="small" style={{ marginTop: 12 }}><a className="btn" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/t/${tag.tag_no}`}>Open public QR page</a></p>
+          <p className="small chips" style={{ marginTop: 12 }}><a className="btn" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/t/${tag.tag_no}`}>Open public QR page</a>
+            {tag.projects?.job_no && <a className="btn" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/handover/${tag.projects.job_no}/${tag.tag_no}`}>Handover certificate</a>}</p>
           <p className="muted small" style={{ wordBreak: 'break-all' }}>{publicUrl}</p>
         </div>
       </div>

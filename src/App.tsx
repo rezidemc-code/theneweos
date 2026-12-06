@@ -11,6 +11,7 @@ import { Pending, SignIn } from './pages/Other'
 import { Clients, ClientPage } from './pages/Clients'
 import { QuotesPage } from './pages/Quotes'
 import { PlannerPage, YardPage } from './pages/Yard'
+import { HandoverPage } from './components/Handover'
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('eos-theme') ?? 'green')
@@ -49,6 +50,7 @@ export default function App() {
     case 'hse': body = <HsePage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'quotes': body = <QuotesPage tab={arg} arg={rest[0]} projectId={rest[1]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'yard': body = <YardPage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
+    case 'handover': body = <HandoverPage jobNo={decodeURIComponent(arg ?? '')} tagNo={rest[0] ? decodeURIComponent(rest[0]) : undefined} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }
