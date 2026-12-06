@@ -76,7 +76,7 @@ function Palette({ onClose }: { onClose: () => void }) {
         if (e.key === 'Enter' && hits[sel]) pick(hits[sel])
       }}>
         <input ref={input} className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Tag, job, client, quote, MR or load number. Or: re-inspect ETA-109-003"
-          aria-label="Search" role="combobox" aria-expanded={hits.length > 0} aria-controls="search-hits" aria-activedescendant={hits[sel] ? `hit-${sel}` : undefined} style={{ width: '100%' }} />
+          aria-label="Search" data-kb="search" role="combobox" aria-expanded={hits.length > 0} aria-controls="search-hits" aria-activedescendant={hits[sel] ? `hit-${sel}` : undefined} style={{ width: '100%' }} />
         <div id="search-hits" role="listbox" className="hits">
           {hits.map((h, i) => (
             <button key={`${h.kind}-${h.href}-${i}`} id={`hit-${i}`} role="option" aria-selected={i === sel} className={`hit ${i === sel ? 'on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => pick(h)}>

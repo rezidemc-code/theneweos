@@ -100,7 +100,7 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
         <video ref={video} playsInline muted className="scan-video" />
         <p className="small" role="status" aria-live="polite" style={{ marginTop: 8 }}>{msg}</p>
         <form className="chips" style={{ marginTop: 8 }} onSubmit={e => { e.preventDefault(); const t = tagFromScan(typed) ?? typed.trim().toUpperCase(); if (t) openTag(t) }}>
-          <input className="field" style={{ flex: 1 }} value={typed} onChange={e => setTyped(e.target.value)} placeholder="Or type the tag number, e.g. ETA-109-003" aria-label="Tag number" />
+          <input className="field" style={{ flex: 1 }} value={typed} onChange={e => setTyped(e.target.value)} placeholder="Or type the tag number, e.g. ETA-109-003" aria-label="Tag number" data-kb="tag" enterKeyHint="go" />
           <button className="btn primary" type="submit">Open</button>
         </form>
     </Sheet>

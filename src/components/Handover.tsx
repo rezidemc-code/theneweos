@@ -6,6 +6,7 @@ import { TAG_STATUS } from '../lib/format'
 import { go } from '../lib/route'
 import { canAct } from './TagActions'
 import { JOB_TYPES } from '../lib/quoteCalc'
+import { TagGroups } from './TagRows'
 
 // Tags start from the project (AV, 6 Dec 2026): allocate a tag, then hand it over with a certificate,
 // and print the whole project's handover pack. The system never signs: signature lines print blank.
@@ -253,13 +254,24 @@ export function MasterTagRegister() {
     ...rows.map(t => { const l = last.get(t.id); return [t.tag_no, t.projects?.job_no ?? '', t.projects?.name ?? '', t.projects?.clients?.name ?? '', t.location, t.scaffold_type, t.duty, t.engineered ? 'Yes' : 'No', TAG_STATUS[t.status].label, wt.get(t.id) ? Math.round(wt.get(t.id)! * 10) / 10 : '', l ? l.inspected_at.slice(0, 10) : '', l?.inspector_name ?? '', t.next_inspection_due ?? '', t.handed_over_on ?? '', t.handed_over_to ?? ''] })]
   const dl = async () => { const { xlsx, save } = await import('../lib/yard'); save(await xlsx('Scaffold tag register', exportRows()), `ETA scaffold tag register ${today}.xlsx`) }
   return <>
-    <div className="grid g4" style={{ marginBottom: 12 }}>
+    <div className="grid g4 desk" style={{ marginBottom: 12 }}>
       <div className="card"><p className="muted small">Tags on register</p><div className="kpi num">{all.length}</div></div>
       <div className="card"><p className="muted small">In service</p><div className="kpi num t-ok">{all.filter(t => t.status === 'in_service').length}</div></div>
       <div className="card"><p className="muted small">Inspection due in 7 days or overdue</p><div className="kpi num t-warn">{all.filter(due).length}</div></div>
       <div className="card"><p className="muted small">Do not use</p><div className="kpi num t-bad">{all.filter(t => t.status === 'hold').length}</div></div>
     </div>
-    <div className="head" style={{ marginBottom: 10 }}>
+    {/* S03: phones get a sticky filter of drop-downs and one-line rows grouped by status */}
+    <div className="phone tfilter">
+      <label className="picker"><span className="small muted">Show</span>
+        <select className="field" value={f} onChange={e => setF(e.target.value as typeof f)}>
+          {([['all', 'All live tags'], ['service', 'In service'], ['due', 'Due soon'], ['stop', 'Do not use'], ['gone', 'Dismantled']] as const).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select></label>
+      <label className="picker"><span className="small muted">Project</span>
+        <select className="field" value={job} onChange={e => setJob(e.target.value)}><option value="">All projects</option>{jobs.map(p => <option key={p.job_no} value={p.job_no}>{p.job_no} {p.name}</option>)}</select></label>
+      <input className="field" type="search" placeholder="Search tag or location" aria-label="Search tags" value={q} onChange={e => setQ(e.target.value)} />
+    </div>
+    <div className="phone">{tags.loading && !all.length ? <p className="muted">Loading tags…</p> : <TagGroups tags={rows} withDismantled={f === 'gone'} showJob={!job} />}</div>
+    <div className="head desk" style={{ marginBottom: 10 }}>
       <div className="chips">
         {([['all', 'All'], ['service', 'In service'], ['due', 'Due soon'], ['stop', 'Do not use'], ['gone', 'Dismantled']] as const).map(([k, l]) => <button key={k} className={`chip ${f === k ? 'on' : ''}`} aria-pressed={f === k} style={{ minHeight: 48 }} onClick={() => setF(k)}>{l}</button>)}
       </div>
@@ -270,7 +282,7 @@ export function MasterTagRegister() {
       </div>
     </div>
     {tags.error && <div className="card t-bad">Could not load: {tags.error}</div>}
-    <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+    <div className="card desk" style={{ padding: 0, overflowX: 'auto' }}>
       <table>
         <thead><tr><th>Tag</th><th>Project</th><th>Location</th><th>Type · duty</th><th>Weight</th><th>Last passed</th><th>Next due</th><th>Handed over</th><th>Status</th></tr></thead>
         <tbody>{rows.map(t => { const l = last.get(t.id); const m = TAG_STATUS[t.status]; const over = t.status === 'in_service' && t.next_inspection_due && t.next_inspection_due < today

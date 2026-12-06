@@ -429,3 +429,23 @@ textarea.field { font: inherit; line-height: 1.5 }
 @media (prefers-reduced-motion: reduce) { .sheet-card { transition: none } }
 .sync-short { display: none } @media (max-width: 700px) { .sync-short { display: inline } }
 .sheet-card:focus { outline: none }
+
+/* ---------- S03: phone tag rows grouped by status ---------- */
+.tgroup { margin-bottom: 14px }
+.tgroup-h { font-size: 15px; font-weight: 700; margin: 0 0 6px; display: flex; gap: 6px; align-items: baseline }
+summary.tgroup-h { min-height: 48px; align-items: center; cursor: pointer; list-style: none } summary.tgroup-h::-webkit-details-marker { display: none }
+summary.tgroup-h::before { content: '▸'; color: var(--muted) } details[open] > summary.tgroup-h::before { content: '▾' }
+details[open] > summary .muted.small { display: none }
+.tlist { padding: 0; overflow: hidden }
+.trow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; padding: 8px 14px; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 64px }
+.trow:last-child { border-bottom: 0 }
+.trow:active { background: var(--card2) }
+.trow:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px }
+.trow-main { display: grid; min-width: 0 } .trow-main b { font-size: 17px }
+.trow-sub { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.trow-side { display: grid; justify-items: end; gap: 2px; flex: none; text-align: right }
+.trow-st { display: inline-flex; gap: 5px; font-weight: 700; font-size: 14px; white-space: nowrap }
+@media (max-width: 700px) {
+  .tfilter { position: sticky; top: 64px; z-index: 6; display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0 10px; margin-bottom: 8px; background: var(--bg) }
+  .tfilter .picker { min-width: 0 } .tfilter .field { margin-top: 2px; min-height: 48px } .tfilter > input { grid-column: 1 / -1 }
+}

@@ -9,6 +9,7 @@ import { TopNav } from './components/TopNav'
 import { OfflineBar, UpdateBanner, UploadProgress } from './components/Status'
 import { Home } from './pages/Home'
 import { Pending, SignIn } from './pages/Other'
+import { startKeyboardHints } from './lib/keyboard'
 
 // Every page except Home loads on demand, so the first paint on a site phone stays small
 const pick = <K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, name: K) => lazy(() => load().then(m => ({ default: m[name] })))
@@ -54,6 +55,7 @@ function useCellLabels() {
 
 export default function App() {
   useCellLabels()
+  useEffect(() => startKeyboardHints(), [])
   const [theme, setTheme] = useState(() => { const t = localStorage.getItem('eos-theme'); return !t || t === 'green' ? 'black' : t })
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [profile, setProfile] = useState<Profile | null>(null)

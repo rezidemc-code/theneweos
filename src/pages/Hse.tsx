@@ -71,15 +71,15 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
   return (
     <main>
       <div className="head"><div><h1>HSE</h1><p className="muted small">Pre-starts, Take 5s, hazards, incidents, investigations and corrective actions.</p></div></div>
-      <div className="grid g4" style={{ marginBottom: 16 }}>
+      <div className={`grid g4 ${showTags ? 'desk' : ''}`} style={{ marginBottom: 16 }}>
         <div className="card"><p className="muted small">Pre-starts today</p><div className="kpi num">{all.filter(i => i.kind === 'prestart' && (i.occurred_at ?? i.raised_at).slice(0, 10) === today).length}</div></div>
         <div className="card"><p className="muted small">Open hazards</p><div className="kpi num t-warn">{all.filter(i => i.kind === 'hazard' && i.status !== 'closed').length}</div></div>
         <div className="card"><p className="muted small">Open incidents</p><div className="kpi num t-bad">{all.filter(i => i.kind === 'incident' && i.status !== 'closed').length}</div></div>
         <div className="card"><p className="muted small">Actions open · overdue</p><div className="kpi num">{openActs.length} <span className={overdue.length ? 't-bad' : 'muted'} style={{ fontSize: 22 }}>· {overdue.length}</span></div></div>
       </div>
 
-      <h2 style={{ marginBottom: 10 }}>Start a form</h2>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', marginBottom: 20 }}>
+      <h2 className={showTags ? 'desk' : ''} style={{ marginBottom: 10 }}>Start a form</h2>
+      <div className={`grid ${showTags ? 'desk' : ''}`} style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', marginBottom: 20 }}>
         {(Object.keys(KINDS) as Kind[]).map(k => (
           <a key={k} className="card click" href={`#/hse/new/${k}`} style={{ padding: 16 }}>
             <p style={{ fontSize: 22 }} aria-hidden="true">{KINDS[k].icon}</p><h3>{KINDS[k].label}</h3><p className="muted small">{KINDS[k].blurb}</p>
