@@ -17,7 +17,7 @@ const HEADS: Head[] = [
   { k: 'overview', l: 'Overview' },
   { k: 'operations', l: 'Operations', items: [['projects', 'Projects'], ['clients', 'Clients'], ['quotes', 'Quotes'], ['planner', 'Planner']] },
   { k: 'hse', l: 'HSE' },
-  { k: 'commercial-menu', l: 'Commercial', items: [['commercial', 'Commercial dashboard'], ['bd', 'BD']] },
+  { k: 'commercial-menu', l: 'Commercial', items: [['commercial', 'Commercial dashboard'], ['bd', 'BD registers'], ['bd/strategy', 'Business strategy']] },
   { k: 'yard', l: 'Yard' },
 ]
 const COMMERCIAL_ROLES = ['admin', 'management', 'contract_admin']
@@ -53,7 +53,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
   // Commercial menu: the dashboard for admin, management and contract admin; BD for the named BD team (AV, 6 Dec 2026)
   const bd = useBdAccess(profile.id)
   const canCommercial = COMMERCIAL_ROLES.includes(profile.role ?? '')
-  const tabs = HEADS.map(h => h.k !== 'commercial-menu' ? h : { ...h, items: h.items!.filter(([k]) => k === 'bd' ? bd : canCommercial) })
+  const tabs = HEADS.map(h => h.k !== 'commercial-menu' ? h : { ...h, items: h.items!.filter(([k]) => k.startsWith('bd') ? bd : canCommercial) })
     .filter(h => !h.items || h.items.length > 0)
   return (
     <>

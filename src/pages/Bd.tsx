@@ -4,8 +4,10 @@ import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
 import { Spark } from '../components/Charts'
+import { BdStrategy } from '../components/BdStrategy'
+import { BdMeeting } from '../components/BdMeeting'
 import {
-  STAGES, OPEN, LOST_REASONS, DEFAULT_ROT, type BdJob, type BdLog, type RotDays, type Stage,
+  STAGES, OPEN, LOST_REASONS, DEFAULT_ROT, DIVISIONS, SCOPES, type BdJob, type BdLog, type RotDays, type Stage, type Division, type Scope,
   historyRates, likelyOf, coldness, totals, short, today, addDays, toCsv,
 } from '../lib/bd'
 
@@ -30,7 +32,7 @@ export function BdPage({ sub, arg, role, me }: { sub?: string; arg?: string; rol
   const [access, setAccess] = useState(false)
   const rotQ = useQuery<{ value: RotDays }>(() => supabase.from('bd_settings').select('value').eq('key', 'rot_days').maybeSingle(), [tick])
   const [snapTick, setSnapTick] = useState(0)
-  const snaps = useQuery<{ on_date: string; totals: Record<string, number> }[]>(() => supabase.from('bd_snapshots').select('on_date,totals').order('on_date', { ascending: false }).limit(90), [snapTick])
+  const snaps = useQuery<{ on_date: string; totals: Record<string, unknown> }[]>(() => supabase.from('bd_snapshots').select('on_date,totals').order('on_date', { ascending: false }).limit(90), [snapTick])
   useEffect(() => { supabase.rpc('bd_snapshot').then(() => setSnapTick(t => t + 1)) }, [tick])
 
   const [stages, setStages] = useState<Set<Stage>>(new Set(OPEN))
@@ -42,13 +44,20 @@ export function BdPage({ sub, arg, role, me }: { sub?: string; arg?: string; rol
   const [lostAsk, setLostAsk] = useState<{ ids: string[]; then?: () => void } | null>(null)
   const [adding, setAdding] = useState(false)
   const [rotEdit, setRotEdit] = useState(false)
+  const [meeting, setMeeting] = useState<string[] | null>(null)
+  // Three registers, as in the current BD register: Metro, Ropes, Regional. The last one used is kept on this device.
+  const [div, setDivRaw] = useState<Division>(() => { const v = localStorage.getItem('eos-bd-division'); return (DIVISIONS as readonly string[]).includes(v ?? '') ? v as Division : 'Metro' })
+  const setDiv = (d: Division) => { setDivRaw(d); localStorage.setItem('eos-bd-division', d); setSel(new Set()) }
 
-  const jobs = useMemo(() => jobsQ.data ?? [], [jobsQ.data])
+  const allJobs = useMemo(() => jobsQ.data ?? [], [jobsQ.data])
+  const jobs = useMemo(() => allJobs.filter(j => (j.division ?? 'Metro') === div), [allJobs, div])
   const rot = { ...DEFAULT_ROT, ...(rotQ.data?.value ?? {}) }
-  const hist = useMemo(() => historyRates(jobs), [jobs])
+  // Win history uses the whole register, so a client's record counts in every division
+  const hist = useMemo(() => historyRates(allJobs), [allJobs])
   const tot = useMemo(() => totals(jobs, hist), [jobs, hist])
   const ownerName = (id: string | null) => { const p = (people.data ?? []).find(x => x.id === id); return p ? (p.full_name ?? p.email) : '' }
-  const open = jobs.find(j => String(j.ref) === arg)
+  const strategy = sub === 'strategy'
+  const open = strategy ? undefined : allJobs.find(j => String(j.ref) === arg)
 
   if (can.loading && can.data == null) return <main><p className="muted">Loading…</p></main>
   if (can.data !== true) return <main><div className="card"><h2>BD is locked</h2><p className="muted small">Only the named BD team can open it. Ask an admin to link your account if you should have access.</p>{role === 'admin' && <><p className="small">You are an admin, so you can set who has access.</p><BdAccess /></>}</div></main>
@@ -83,8 +92,10 @@ export function BdPage({ sub, arg, role, me }: { sub?: string; arg?: string; rol
   }
 
   const s = (snaps.data ?? []).slice().reverse()
-  const series = (k: string) => s.map(x => Number(x.totals[k] ?? 0))
-  const weekAgo = (k: string) => { const r = (snaps.data ?? []).find(x => x.on_date <= addDays(t, -7)); return r ? Number(r.totals[k] ?? 0) : null }
+  // Trend lines per register: each day's totals keep a by_division split (0041)
+  const divTot = (x: { totals: Record<string, unknown> }) => (x.totals.by_division as Record<string, Record<string, number>> | undefined)?.[div]
+  const series = (k: string) => s.filter(divTot).map(x => Number(divTot(x)![k] ?? 0))
+  const weekAgo = (k: string) => { const r = (snaps.data ?? []).find(x => x.on_date <= addDays(t, -7) && divTot(x)); return r ? Number(divTot(r)![k] ?? 0) : null }
   const delta = (k: string, now: number, fmt: (n: number) => string) => { const w = weekAgo(k); if (w == null) return 'No history yet'; const d = now - w; return d === 0 ? 'No change in 7 days' : `${d > 0 ? '+' : '−'}${fmt(Math.abs(d))} in 7 days` }
   const ownerWeighted = jobs.filter(j => OPEN.includes(j.stage) && j.likely != null).reduce((a, j) => a + j.value * (j.likely ?? 0) / 100, 0)
   const tiles: { k: string; label: string; value: string; sub: string; spark?: number[]; click?: () => void }[] = [
@@ -104,18 +115,23 @@ export function BdPage({ sub, arg, role, me }: { sub?: string; arg?: string; rol
   return (
     <main>
       <div className="head">
-        <div><p className="muted small">Business development</p><h1>BD pipeline</h1></div>
-        <div className="chips">
+        <div><p className="muted small">Business development</p><h1>{strategy ? 'Business strategy' : `${div} BD register`}</h1></div>
+        {!strategy && <div className="chips">
           <a className={`chip ${!board ? 'on' : ''}`} href="#/bd" style={{ display: 'inline-flex', alignItems: 'center' }}>List</a>
           <a className={`chip ${board ? 'on' : ''}`} href="#/bd/board" style={{ display: 'inline-flex', alignItems: 'center' }}>Board</a>
           <button className="btn" onClick={exportCsv}>Export CSV</button>
           <button className="btn" onClick={() => setRotEdit(true)}>Going cold limits</button>
           {role === 'admin' && <button className="btn" onClick={() => setAccess(true)}>Who can use BD</button>}
           <button className="btn primary" onClick={() => setAdding(true)}>+ New BD job</button>
-        </div>
+        </div>}
       </div>
+      <nav className="bd-divtabs" aria-label="BD sections">
+        {DIVISIONS.map(d => <a key={d} href={board ? '#/bd/board' : '#/bd'} onClick={() => setDiv(d)} className={!strategy && div === d ? 'on' : ''} aria-current={!strategy && div === d ? 'page' : undefined}>{d} <span className="num muted">{allJobs.filter(j => (j.division ?? 'Metro') === d && OPEN.includes(j.stage)).length}</span></a>)}
+        <a href={`#/bd/strategy/${(SCOPES as readonly string[]).includes(arg ?? '') ? arg : div}`} className={strategy ? 'on' : ''} aria-current={strategy ? 'page' : undefined}>Business strategy</a>
+      </nav>
       <p className="pill" style={{ marginBottom: 14 }}>Demo data. Real BD jobs come across from the BD register later.</p>
-      {jobsQ.error && <div className="card t-bad" role="alert">✕ Could not load BD jobs: {jobsQ.error}. If this says the table does not exist, run migration 0040_bd_pipeline.sql.</div>}
+      {jobsQ.error && <div className="card t-bad" role="alert">✕ Could not load BD jobs: {jobsQ.error}. If this says the table does not exist, run migrations 0040_bd_pipeline.sql and 0041_bd_divisions_strategy_meeting.sql.</div>}
+      {strategy ? <BdStrategy scope={(SCOPES as readonly string[]).includes(arg ?? '') ? arg as Scope : div} jobs={allJobs} people={people.data ?? []} /> : <>
 
       <div className="bd-tiles">
         {tiles.map(x => (
@@ -144,6 +160,7 @@ export function BdPage({ sub, arg, role, me }: { sub?: string; arg?: string; rol
       )}
 
       {!board && <div className="chips" style={{ margin: '14px 0', alignItems: 'center' }}>
+        <button className="btn primary" onClick={() => setMeeting(list.map(j => j.id))} disabled={!list.length} title="Walk through the jobs in this view one at a time">Run meeting <span className="num">({list.length})</span></button>
         {STAGES.map(st => <button key={st} className={`chip ${stages.has(st) ? 'on' : ''}`} aria-pressed={stages.has(st)}
           onClick={() => setStages(x => { const n = new Set(x); if (n.has(st)) n.delete(st); else n.add(st); return n })}>{st} <span className="num">{jobs.filter(j => j.stage === st).length}</span></button>)}
         <select className="field" style={{ width: 170, marginTop: 0, minHeight: 44 }} value={owner} onChange={e => setOwner(e.target.value)} aria-label="Owner">
@@ -211,9 +228,11 @@ export function BdPage({ sub, arg, role, me }: { sub?: string; arg?: string; rol
           </div>
         </>}
 
+      </>}
+      {meeting && <BdMeeting title={`${div} BD meeting`} division={div} ids={meeting} jobs={allJobs} people={people.data ?? []} me={me} close={() => { setMeeting(null); refresh() }} refresh={refresh} />}
       {open && <JobSheet key={open.id + tick} job={open} people={people.data ?? []} hist={hist} me={me} noteFirst={rest(arg, sub)} back={() => go(board ? 'bd/board' : 'bd')} patch={patch} refresh={refresh} />}
       {lostAsk && <LostSheet n={lostAsk.ids.length} cancel={() => setLostAsk(null)} save={(reason, to) => { const x = lostAsk; setLostAsk(null); patch(x.ids, { stage: 'Lost', likely: null, lost_reason: reason, lost_to: to || null }, `Marked lost: ${reason}${to ? `, to ${to}` : ''}`) }} />}
-      {adding && <NewJob me={me} close={() => setAdding(false)} done={ref => { setAdding(false); refresh(); go(`bd/list/${ref}`) }} />}
+      {adding && <NewJob me={me} division={div} close={() => setAdding(false)} done={ref => { setAdding(false); refresh(); go(`bd/list/${ref}`) }} />}
       {rotEdit && <RotSheet rot={rot} close={() => setRotEdit(false)} done={() => { setRotEdit(false); refresh() }} />}
       {access && <div className="modal" role="dialog" aria-modal="true" aria-label="Who can use BD" onClick={e => e.target === e.currentTarget && setAccess(false)}><div className="card modal-card"><div className="head"><h2>Who can use BD</h2><button className="btn" onClick={() => { setAccess(false); refresh() }}>Close</button></div><BdAccess /></div></div>}
       {toast && <div className="upload-prog" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -352,12 +371,12 @@ function RotSheet({ rot, close, done }: { rot: RotDays; close: () => void; done:
   )
 }
 
-function NewJob({ me, close, done }: { me: Me; close: () => void; done: (ref: number) => void }) {
+function NewJob({ me, division, close, done }: { me: Me; division: Division; close: () => void; done: (ref: number) => void }) {
   const clients = useQuery<{ id: string; name: string }[]>(() => supabase.from('clients').select('id,name').order('name'), [])
-  const [f, setF] = useState({ client_id: '', project_name: '', stage: 'Blue Sky' as Stage, value: '' })
+  const [f, setF] = useState({ client_id: '', project_name: '', stage: 'Blue Sky' as Stage, value: '', division })
   const [msg, setMsg] = useState<string | null>(null)
   const save = async () => {
-    const r = await supabase.from('bd_jobs').insert({ client_id: f.client_id, project_name: f.project_name.trim(), stage: f.stage, value: Number(f.value) || 0, owner_id: me.id }).select('id,ref').single()
+    const r = await supabase.from('bd_jobs').insert({ client_id: f.client_id, division: f.division, project_name: f.project_name.trim(), stage: f.stage, value: Number(f.value) || 0, owner_id: me.id }).select('id,ref').single()
     if (r.error) { setMsg(r.error.message); return }
     await logIt(r.data.id, 'Job added', me); done(r.data.ref)
   }
@@ -367,7 +386,8 @@ function NewJob({ me, close, done }: { me: Me; close: () => void; done: (ref: nu
         <h2>New BD job</h2>
         <label className="small">Client<select className="field" value={f.client_id} onChange={e => setF({ ...f, client_id: e.target.value })}><option value="">Pick a client</option>{(clients.data ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="small" style={{ display: 'block', marginTop: 10 }}>Project<input className="field" value={f.project_name} onChange={e => setF({ ...f, project_name: e.target.value })} /></label>
-        <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
+        <div className="grid" style={{ gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginTop: 10 }}>
+          <label className="small">Register<select className="field" value={f.division} onChange={e => setF({ ...f, division: e.target.value as Division })}>{DIVISIONS.map(d => <option key={d}>{d}</option>)}</select></label>
           <label className="small">Stage<select className="field" value={f.stage} onChange={e => setF({ ...f, stage: e.target.value as Stage })}>{STAGES.filter(s => s !== 'Lost').map(s => <option key={s}>{s}</option>)}</select></label>
           <label className="small">Value ($)<input className="field num" type="number" min={0} value={f.value} onChange={e => setF({ ...f, value: e.target.value })} /></label>
         </div>
@@ -392,7 +412,7 @@ function JobSheet({ job, people, hist, me, noteFirst, back, patch, refresh }: { 
   useEffect(() => { if (noteFirst) noteRef.current?.focus() }, [noteFirst])
   const l = likelyOf(f, hist)
   const set = <K extends keyof BdJob>(k: K, v: BdJob[K]) => setF(x => ({ ...x, [k]: v }))
-  const fields: (keyof BdJob)[] = ['project_name', 'stage', 'value', 'likely', 'owner_id', 'priority', 'start_on', 'finish_on', 'next_step', 'follow_up', 'quote_id', 'project_id', 'lost_reason', 'lost_to']
+  const fields: (keyof BdJob)[] = ['project_name', 'division', 'stage', 'value', 'likely', 'owner_id', 'priority', 'start_on', 'finish_on', 'next_step', 'follow_up', 'quote_id', 'project_id', 'lost_reason', 'lost_to']
   const changed = fields.filter(k => (f[k] ?? null) !== (job[k] ?? null))
   const save = async () => {
     if (!changed.length) { back(); return }
@@ -435,6 +455,7 @@ function JobSheet({ job, people, hist, me, noteFirst, back, patch, refresh }: { 
         <div className="bd-form">
           <label className="small">Project<input className="field" value={f.project_name} onChange={e => set('project_name', e.target.value)} /></label>
           <label className="small">Stage<select className="field" value={f.stage} onChange={e => set('stage', e.target.value as Stage)}>{STAGES.map(s => <option key={s}>{s}</option>)}</select></label>
+          <label className="small">Register<select className="field" value={f.division ?? 'Metro'} onChange={e => set('division', e.target.value as Division)}>{DIVISIONS.map(d => <option key={d}>{d}</option>)}</select></label>
           <label className="small">Value ($)<input className="field num" type="number" min={0} value={f.value} onChange={e => set('value', Number(e.target.value))} /></label>
           <label className="small">Likely %<input className="field num" type="number" min={0} max={100} value={f.likely ?? ''} placeholder={l?.est ? `est. ${l.pct}` : ''} onChange={e => set('likely', e.target.value === '' ? null : Number(e.target.value))} />
             {l?.est && <span className="bd-est small">Estimate {l.pct}% from {l.basis}. <button className="bd-cell" onClick={() => set('likely', l.pct)}>Use it</button></span>}</label>

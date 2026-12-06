@@ -408,3 +408,30 @@ textarea.field { font: inherit; line-height: 1.5 }
 .picker { display: grid; gap: 2px; min-width: 200px }
 .picker .field { margin-top: 0; cursor: pointer }
 @media (max-width: 700px) { .pickers { width: 100% } .picker { flex: 1 1 100%; min-width: 0 } }
+/* BD registers, Business strategy and meeting mode (0041) */
+.bd-divtabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 6px 0 14px }
+.bd-divtabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 16px; border-bottom: 3px solid transparent; font-weight: 700; color: var(--muted) }
+.bd-divtabs a.on { color: var(--text); border-bottom-color: var(--acc) }
+.bd-divtabs a:last-child { margin-left: auto }
+.bd-stiles { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.bd-stable td { vertical-align: top }
+.bd-stable .bd-swide { min-width: 220px }
+.bd-stable .bd-in { width: 100% }
+.bd-meet { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: grid; grid-template-rows: auto 1fr auto }
+.bd-mhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--card) }
+.bd-mhead h2 { margin: 0 }
+.bd-mbody { overflow: auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 860px) minmax(240px, 320px); gap: 16px; justify-content: center; align-items: start }
+.bd-mcard { padding: 18px }
+.bd-mside { position: sticky; top: 0 }
+.bd-mside h3 { margin-top: 0 }
+.bd-mfoot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--line); background: var(--card) }
+.bd-mfoot .btn { min-height: 52px; min-width: 140px }
+.bd-lastnote { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); border-left: 3px solid var(--acc); background: var(--card2) }
+.bd-hist { padding: 8px 10px; border-radius: 8px; background: var(--card2) }
+.bd-minutes { white-space: pre-wrap; font: inherit; margin: 0 }
+@media (max-width: 900px) {
+  .bd-mbody { grid-template-columns: 1fr }
+  .bd-mside { position: static }
+  .bd-stiles { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .bd-divtabs a { padding: 0 10px } .bd-divtabs a:last-child { margin-left: 0 }
+}
