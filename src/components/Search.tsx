@@ -1,3 +1,5 @@
+import { Sheet } from './Sheet'
+import { Ico } from './Icons'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { go } from '../lib/route'
@@ -26,7 +28,7 @@ export function SearchButton({ className = 'btn' }: { className?: string }) {
     addEventListener('keydown', on); return () => removeEventListener('keydown', on)
   }, [])
   return <>
-    <button className={className} onClick={() => setOpen(true)} aria-label="Search everything" title="Search (Ctrl K)"><span aria-hidden="true">⌕</span><span className="desk-inline"> Search</span><kbd className="desk-inline">Ctrl K</kbd></button>
+    <button className={className} onClick={() => setOpen(true)} aria-label="Search everything" title="Search (Ctrl K)"><Ico.search /><span className="desk-inline"> Search</span><kbd className="desk-inline">Ctrl K</kbd></button>
     {open && <Palette onClose={() => setOpen(false)} />}
   </>
 }
@@ -67,14 +69,12 @@ function Palette({ onClose }: { onClose: () => void }) {
 
   const pick = (h: Hit) => { onClose(); go(h.href) }
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="Search everything" onClick={e => e.target === e.currentTarget && onClose()}
-      onKeyDown={e => {
-        if (e.key === 'Escape') onClose()
+    <Sheet label="Search everything" onClose={onClose} className="palette">
+      <div onKeyDown={e => {
         if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(s + 1, hits.length - 1)) }
         if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(s - 1, 0)) }
         if (e.key === 'Enter' && hits[sel]) pick(hits[sel])
       }}>
-      <div className="card modal-card palette">
         <input ref={input} className="field" value={q} onChange={e => setQ(e.target.value)} placeholder="Tag, job, client, quote, MR or load number. Or: re-inspect ETA-109-003"
           aria-label="Search" role="combobox" aria-expanded={hits.length > 0} aria-controls="search-hits" aria-activedescendant={hits[sel] ? `hit-${sel}` : undefined} style={{ width: '100%' }} />
         <div id="search-hits" role="listbox" className="hits">
@@ -85,8 +85,8 @@ function Palette({ onClose }: { onClose: () => void }) {
           ))}
           {q.trim().length >= 2 && !busy && hits.length === 0 && <p className="muted small" style={{ padding: 10 }}>Nothing found for “{q.trim()}”.</p>}
         </div>
-        <p className="muted small">↑ ↓ to move · Enter to open · Esc to close</p>
+        <p className="muted small desk-only">↑ ↓ to move · Enter to open · Esc to close</p>
       </div>
-    </div>
+    </Sheet>
   )
 }

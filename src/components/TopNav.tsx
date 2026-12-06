@@ -8,8 +8,10 @@ import { ScanButton } from './Qr'
 import { NoticeBell } from './Loop'
 import { SearchButton } from './Search'
 import { useBdAccess } from '../lib/bdAccess'
+import { Ico } from './Icons'
+import { Sheet } from './Sheet'
 
-const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['projects', 'Projects', '▦'], ['hse', 'HSE', '✚']]
+const PHONE: [string, string, () => ReactNode][] = [['home', 'Home', Ico.home], ['projects', 'Projects', Ico.projects], ['hse', 'HSE', Ico.hse]]
 // Six headers (AV, 6 Dec 2026). Operations holds the day to day job screens.
 type Head = { k: string; l: string; items?: [string, string][] }
 const HEADS: Head[] = [
@@ -38,7 +40,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
   const [more, setMore] = useState(false)
   useEffect(() => { setMore(false) }, [page])
   const on = (k: string) => page === k || (k === 'projects' && (page === 'project' || page === 'labels')) || (k === 'clients' && page === 'client') || (k === 'hse' && (page === 'tag' || page === 'tags'))
-  const tab = ([k, l, i]: [string, string, string]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}><span aria-hidden="true">{i}</span>{l}</a>
+  const tab = ([k, l, I]: [string, string, () => ReactNode]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}><I />{l}</a>
   const signOut = async () => {
     // Checks waiting to send are signed work: they stay on the phone and send next time this person signs in
     const waiting = (await pending(profile.id)).length
@@ -87,12 +89,10 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       {PHONE.slice(0, 2).map(tab)}
       <ScanButton className="bb-scan" />
       {PHONE.slice(2).map(tab)}
-      <button className={more ? 'on' : ''} aria-expanded={more} onClick={() => setMore(m => !m)}><span aria-hidden="true">☰</span>More</button>
+      <button className={more ? 'on' : ''} aria-expanded={more} onClick={() => setMore(m => !m)}><Ico.more />More</button>
     </nav>
     {more && (
-      <div className="modal phone" role="dialog" aria-modal="true" aria-label="More" onClick={e => e.target === e.currentTarget && setMore(false)}>
-        <div className="card sheet">
-          <div className="head" style={{ marginBottom: 8 }}><h2>More</h2><button className="btn" onClick={() => setMore(false)}>Close</button></div>
+      <Sheet label="More" title="More" onClose={() => setMore(false)}>
           {tabs.filter(h => !PHONE.some(p => p[0] === h.k)).map(h => h.items
             ? <div key={h.k}><p className="small muted" style={{ margin: '4px 0 6px' }}>{h.l}</p><div className="sheet-links" style={{ marginBottom: 10 }}>{h.items.filter(([k]) => !PHONE.some(p => p[0] === k)).map(([k, l]) => <a key={k} className="btn" href={`#/${k}`}>{l}</a>)}</div></div>
             : null)}
@@ -102,8 +102,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
             <div className="list small">{items.slice(0, 6).map(e => <div key={e.id}><span className={`t-${e.tone}`}>●</span><b>{e.title}</b><span className="muted">{ago(e.at)}</span></div>)}</div></>}
           <p className="small muted" style={{ margin: '14px 0 0' }}><span className={`dot ${live ? 'eos-pulse' : 'off'}`} aria-hidden="true" /> {live ? 'Live updates on' : 'Connecting for live updates'}</p>
           <button className="btn" style={{ marginTop: 14, width: '100%' }} onClick={signOut}>Sign out {profile.full_name ?? profile.email}</button>
-        </div>
-      </div>
+      </Sheet>
     )}
     </>
   )

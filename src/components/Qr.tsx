@@ -1,3 +1,5 @@
+import { Sheet } from './Sheet'
+import { Ico } from './Icons'
 import { useEffect, useRef, useState } from 'react'
 import { supabase, type TagStatus } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
@@ -43,7 +45,7 @@ export function scanTarget(tag: { tag_no: string; status: TagStatus; next_inspec
 export function ScanButton({ className = 'btn' }: { className?: string }) {
   const [open, setOpen] = useState(false)
   return <>
-    <button className={className} onClick={() => setOpen(true)} aria-label="Scan a tag QR code"><span aria-hidden="true">⌗</span> Scan</button>
+    <button className={className} onClick={() => setOpen(true)} aria-label="Scan a tag QR code"><Ico.scan /> Scan</button>
     {open && <ScanDialog onClose={() => setOpen(false)} />}
   </>
 }
@@ -94,17 +96,14 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
   }, [])
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label="Scan a tag" onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <div className="card modal-card">
-        <div className="head" style={{ marginBottom: 8 }}><h2>Scan a tag</h2><button className="btn" onClick={onClose}>Close</button></div>
+    <Sheet label="Scan a tag" title="Scan a tag" onClose={onClose}>
         <video ref={video} playsInline muted className="scan-video" />
         <p className="small" role="status" aria-live="polite" style={{ marginTop: 8 }}>{msg}</p>
         <form className="chips" style={{ marginTop: 8 }} onSubmit={e => { e.preventDefault(); const t = tagFromScan(typed) ?? typed.trim().toUpperCase(); if (t) openTag(t) }}>
           <input className="field" style={{ flex: 1 }} value={typed} onChange={e => setTyped(e.target.value)} placeholder="Or type the tag number, e.g. ETA-109-003" aria-label="Tag number" />
           <button className="btn primary" type="submit">Open</button>
         </form>
-      </div>
-    </div>
+    </Sheet>
   )
 }
 

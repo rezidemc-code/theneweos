@@ -408,3 +408,24 @@ textarea.field { font: inherit; line-height: 1.5 }
 .picker { display: grid; gap: 2px; min-width: 200px }
 .picker .field { margin-top: 0; cursor: pointer }
 @media (max-width: 700px) { .pickers { width: 100% } .picker { flex: 1 1 100%; min-width: 0 } }
+
+/* ---------- S06: one sheet for every dialog. Centred card on a desktop, bottom sheet on a phone ---------- */
+.sheet-handle, .sheet-close { display: none }
+.sheet-grip { touch-action: none }
+.sheet-head { margin-bottom: 8px }
+@media (max-width: 700px) {
+  .modal.sheet-wrap { place-items: end stretch; padding: 0 }
+  .sheet-card { width: 100%; max-height: 88vh; border-radius: 20px 20px 0 0; border-bottom: 0; padding: 8px 16px calc(14px + env(safe-area-inset-bottom)); transition: transform .18s ease-out }
+  .sheet-handle { display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 10px }
+  .sheet-grip { padding-top: 2px; cursor: grab }
+  .desk-only { display: none !important }
+  .sheet-close { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: 14px; position: sticky; bottom: 0; z-index: 1 }
+  .palette { margin-top: 0 }
+  /* S01: the page can never be wider than the phone */
+  html, body { overflow-x: clip }
+  .tools .sync-chip { padding: 0 12px }
+  .sync-chip .sync-long { display: none }
+}
+@media (prefers-reduced-motion: reduce) { .sheet-card { transition: none } }
+.sync-short { display: none } @media (max-width: 700px) { .sync-short { display: inline } }
+.sheet-card:focus { outline: none }
