@@ -1,3 +1,5 @@
+import { PhoneSummary, SectionNav, useOfficeOpen, FIELD_ROLES } from '../components/PhoneProject'
+import { TagGroups } from '../components/TagRows'
 import { useState } from 'react'
 import { supabase, type Project, type Role, type Tag } from '../lib/supabase'
 import { DesignFiles, ScopeOfWorks, ProjectQuotes, WorkRecords } from '../components/ProjectWorkspace'
@@ -55,34 +57,41 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
   const gates = useQuery<{ id: string; stage: string; label: string; done: boolean }[]>(() => p.data ? supabase.from('project_gates').select('id,stage,label,done').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
   const contacts = useQuery<{ name: string; role: string; phone: string | null }[]>(() => p.data ? supabase.from('project_contacts').select('name,role,phone').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
 
+  const [officeOpen, setOfficeOpen] = useOfficeOpen(me.id)
   if (p.loading && !p.data) return <main><p className="muted">Loading…</p></main>
   if (!p.data) return <main><div className="card">Project {jobNo} not found. <a href="#/projects">Back to projects</a></div></main>
   const pr = p.data
+  const office = !FIELD_ROLES.includes(role)
   return (
-    <main>
-      <a href="#/projects" className="muted small">← Projects</a>
-      <div className="head" style={{ marginTop: 8 }}>
+    <main className={`pj ${officeOpen ? 'pj-office-open' : ''}`}>
+      <a href="#/projects" className="muted small pj-0">← Projects</a>
+      <div className="head pj-0" style={{ marginTop: 8 }}>
         <div><p className="muted small num">Job {pr.job_no} · <a href={`#/client/${pr.clients?.id}`}>{pr.clients?.name}</a>{pr.client_divisions ? ` · ${pr.client_divisions.name}` : ''} · {pr.sites?.name}, {pr.sites?.town}</p><h1>{pr.name}</h1></div>
         <span className="pill">{pr.division} · Ringlock</span>
       </div>
-      <div className="grid g4">
+      <PhoneSummary projectId={pr.id} tags={tags.data ?? []} />
+      <SectionNav office={office} />
+      <div className="grid g4 desk">
         <div className="card"><p className="muted small">Built</p><div className="kpi num">{pr.built_pct}%</div><div className="meter"><i className="eos-growx" style={{ width: `${pr.built_pct}%` }} /></div></div>
         <div className="card"><p className="muted small">Tags</p><div className="kpi num">{tags.data?.length ?? '…'}</div></div>
         <div className="card"><p className="muted small">Handover due</p><div className="kpi num">{day(pr.handover_due)}</div></div>
         <div className="card"><p className="muted small">Contract incl. variations</p><div className="kpi num">{pr.contract_value ? money(pr.contract_value + pr.approved_variations) : 'Hidden'}</div></div>
       </div>
-      <div className="grid g2" style={{ marginTop: 16, alignItems: 'start' }}>
-        <ScopeOfWorks key={pr.id + (pr.scope_updated_at ?? '')} project={pr} role={role} me={me} onSaved={() => setTick(t => t + 1)} />
-        <DesignFiles project={pr} role={role} me={me} />
+      <div className="grid g2 pj-flat" style={{ marginTop: 16, alignItems: 'start' }}>
+        <div id="pj-docs" className="pj-doc"><ScopeOfWorks key={pr.id + (pr.scope_updated_at ?? '')} project={pr} role={role} me={me} onSaved={() => setTick(t => t + 1)} />
+</div>
+        <div className="pj-doc"><DesignFiles project={pr} role={role} me={me} /></div>
       </div>
-      <div style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
-      <div style={{ marginTop: 16 }}><Commercial project={pr} role={role} onChanged={() => setTick(t => t + 1)} /></div>
-      <div style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
-      <div style={{ marginTop: 16 }}><SitePlan project={pr as typeof pr & { site_plan_path?: string | null }} tags={tags.data ?? []} role={role} onChange={() => setTick(t => t + 1)} /></div>
-      <div style={{ marginTop: 16 }}><ProjectHse project={pr} role={role} me={me} /></div>
-      <div style={{ marginTop: 16 }}><MaterialOnSite project={{ ...pr, client_id: pr.clients?.id ?? (pr as unknown as { client_id: string }).client_id }} role={role} /></div>
-      <div className="grid g2" style={{ marginTop: 16 }}>
-        <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      {office && <button id="pj-office" className="btn phone pj-office-h" aria-expanded={officeOpen} onClick={() => setOfficeOpen(!officeOpen)}>
+        <span>Office <span className="muted small">quotes, rates, commercial control</span></span><span aria-hidden="true">{officeOpen ? '▾' : '▸'}</span></button>}
+      <div className="pj-office" style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
+      <div className="pj-office" style={{ marginTop: 16 }}><Commercial project={pr} role={role} onChanged={() => setTick(t => t + 1)} /></div>
+      <div className="pj-work" style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
+      <div className="pj-doc" style={{ marginTop: 16 }}><SitePlan project={pr as typeof pr & { site_plan_path?: string | null }} tags={tags.data ?? []} role={role} onChange={() => setTick(t => t + 1)} /></div>
+      <div id="pj-hse" className="pj-hse" style={{ marginTop: 16 }}><ProjectHse project={pr} role={role} me={me} /></div>
+      <div id="pj-material" className="pj-mat" style={{ marginTop: 16 }}><MaterialOnSite project={{ ...pr, client_id: pr.clients?.id ?? (pr as unknown as { client_id: string }).client_id }} role={role} /></div>
+      <div className="grid g2 pj-flat" style={{ marginTop: 16 }}>
+        <div id="pj-tags" className="card pj-tags" style={{ padding: 0, overflowX: 'auto' }}>
           <div style={{ padding: 18 }} className="head">
             <div><h2>Scaffold tags</h2><p className="muted small">{tags.data?.length ?? 0} tags · {(tags.data ?? []).filter(t => t.status === 'in_service').length} in service</p></div>
             <div className="chips">
@@ -92,14 +101,15 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
             </div>
           </div>
           {allocating && <div style={{ padding: '0 18px' }}><AllocateTag project={pr} existing={(tags.data ?? []).map(t => t.tag_no)} me={me} onDone={() => { setAllocating(false); setTick(t => t + 1) }} /></div>}
-          <table><thead><tr><th>Tag</th><th>Location</th><th>Type</th><th>Next inspection</th><th>Status</th></tr></thead>
+          <div className="phone" style={{ padding: '0 12px 12px' }}><TagGroups tags={tags.data ?? []} empty="No tags on this job yet." /></div>
+          <table className="desk"><thead><tr><th>Tag</th><th>Location</th><th>Type</th><th>Next inspection</th><th>Status</th></tr></thead>
             <tbody>{(tags.data ?? []).map(t => (
               <tr key={t.id} className="row" onClick={() => go(`tag/${t.tag_no}`)}>
                 <td className="num"><b>{t.tag_no}</b></td><td>{t.location}</td><td className="small">{t.scaffold_type} · {t.duty}</td>
                 <td className="num">{day(t.next_inspection_due)}</td><td><TagStatusBadge s={t.status} /></td>
               </tr>))}</tbody></table>
         </div>
-        <div className="grid" style={{ alignContent: 'start' }}>
+        <div className="grid pj-doc" style={{ alignContent: 'start' }}>
           <div className="card"><h2>Gates</h2><div className="list small" style={{ marginTop: 8 }}>
             {(gates.data ?? []).map(g => <div key={g.id}><span className={g.done ? 't-ok' : 'muted'}>{g.done ? '✓' : '○'}</span>{g.label}<span className="muted" style={{ marginLeft: 'auto' }}>{g.stage === 'before_tags' ? 'Before tags' : 'Before handover'}</span></div>)}
             {gates.data?.length === 0 && <div className="muted">No gates set.</div>}

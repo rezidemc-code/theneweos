@@ -437,7 +437,7 @@ summary.tgroup-h { min-height: 48px; align-items: center; cursor: pointer; list-
 summary.tgroup-h::before { content: '▸'; color: var(--muted) } details[open] > summary.tgroup-h::before { content: '▾' }
 details[open] > summary .muted.small { display: none }
 .tlist { padding: 0; overflow: hidden }
-.trow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; padding: 8px 14px; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 64px }
+.trow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; padding: 8px 14px; border-bottom: 1px solid var(--line) }
 .trow:last-child { border-bottom: 0 }
 .trow:active { background: var(--card2) }
 .trow:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px }
@@ -460,4 +460,24 @@ details[open] > summary .muted.small { display: none }
   .dock-main { display: flex; align-items: center; justify-content: center; width: 100% }
   main.has-dock { padding-bottom: 150px }
   body:has(input:focus, textarea:focus, select:focus) .dock { display: none !important }
+}
+
+/* ---------- S08: field-first project page on phones. Desktop keeps its order ---------- */
+@media (max-width: 700px) {
+  main.pj { display: flex; flex-direction: column }
+  main.pj .pj-flat { display: contents }
+  main.pj > *, main.pj .pj-flat > * { order: 7 }
+  main.pj .pj-0 { order: 0 } main.pj .pj-sum { order: 1 } main.pj .pj-nav { order: 2 } main.pj .pj-tags { order: 3; margin-top: 12px }
+  main.pj .pj-hse { order: 4 } main.pj .pj-mat { order: 5 } main.pj .pj-work { order: 6 } main.pj .pj-doc { order: 7; margin-top: 16px }
+  main.pj .pj-office-h { order: 8; margin-top: 20px } main.pj .pj-office { order: 9; display: none }
+  main.pj.pj-office-open .pj-office { display: block }
+  main.pj [id^="pj-"] { scroll-margin-top: 136px }
+  .pj-nav { position: sticky; top: 64px; z-index: 6; display: flex !important; gap: 6px; overflow-x: auto; padding: 8px 0; margin: 10px 0 0; background: var(--bg); scrollbar-width: none }
+  .pj-nav a { flex: none; min-height: 48px; display: inline-flex; align-items: center; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; font-weight: 700; color: var(--muted); background: var(--card) }
+  .pj-nav a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px }
+  .pj-sum { display: block !important; margin-top: 10px }
+  .pj-sum-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px }
+  .pj-sum-grid a { display: grid; gap: 2px; min-height: 64px; padding: 8px; border-radius: 10px; background: var(--card2); align-content: center }
+  .pj-sum-grid .small { font-size: 12px; line-height: 1.2 } .pj-sum-grid b { font-size: 20px }
+  .pj-office-h { display: flex !important; justify-content: space-between; align-items: center; width: 100%; text-align: left }
 }
