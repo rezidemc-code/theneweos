@@ -43,6 +43,8 @@ export function OnboardingImport({ have, onDone }: { have: Set<string>; onDone: 
     setBusy(false)
     if (e.error) return setErr(e.error.message)
     await supabase.from('events').insert({ kind: 'crew', tone: 'ok', title: `${rows.length} worker${rows.length === 1 ? '' : 's'} imported from onboarding`, detail: rows.map(name).join(', ') })
+    const me = (await supabase.auth.getUser()).data.user?.id
+    if (me) await supabase.from('notifications').insert({ kind: 'crew_import', tone: 'ok', title: `Crew import done: ${rows.length} worker${rows.length === 1 ? '' : 's'}`, body: rows.map(name).join(', '), href: 'planner/crew', recipient_user: me })
     setNote(`✓ Imported ${rows.map(name).join(', ')}.`); setSel(new Set()); onDone()
   }
 

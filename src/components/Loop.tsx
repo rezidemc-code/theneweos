@@ -138,5 +138,64 @@ export function NoticeBell({ userId }: { userId: string }) {
   </>
 }
 
-// Filled in by S13 (push). Kept here so the bell shows the switch.
-export function PushToggle() { return null }
+// S13: push on this device. Opt in, quiet hours, morning digest.
+const VAPID_PUBLIC = 'BId6pYVXnybnyPUcE3u5t3yBgf6OMhHiDcGzX48_y6OI0gwFTbh9TsEnqKbhjorHxRMOW-axa5e6PGcy_nHLE_Y'
+const b64 = (s: string) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)) }
+type PushRow = { id: string; endpoint: string; quiet_from: number | null; quiet_to: number | null; digest: boolean }
+
+export function PushToggle() {
+  const [row, setRow] = useState<PushRow | null>(null)
+  const [state, setState] = useState<'loading' | 'off' | 'on' | 'unsupported' | 'install' | 'blocked'>('loading')
+  const [err, setErr] = useState<string | null>(null)
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  useEffect(() => {
+    (async () => {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) { setState(ios && !standalone ? 'install' : 'unsupported'); return }
+      if (Notification.permission === 'denied') { setState('blocked'); return }
+      const reg = await navigator.serviceWorker.getRegistration()
+      const sub = await reg?.pushManager.getSubscription()
+      if (!sub) { setState('off'); return }
+      const r = await supabase.from('push_subscriptions').select('id,endpoint,quiet_from,quiet_to,digest').eq('endpoint', sub.endpoint).maybeSingle()
+      setRow(r.data as PushRow | null); setState(r.data ? 'on' : 'off')
+    })().catch(() => setState('unsupported'))
+  }, [ios, standalone])
+  const enable = async () => {
+    setErr(null)
+    try {
+      if (await Notification.requestPermission() !== 'granted') { setState('blocked'); return }
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID_PUBLIC) })
+      const j = sub.toJSON()
+      const r = await supabase.from('push_subscriptions').upsert({ endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth, device: navigator.userAgent.slice(0, 120) }, { onConflict: 'endpoint' }).select('id,endpoint,quiet_from,quiet_to,digest').single()
+      if (r.error) throw new Error(r.error.message)
+      setRow(r.data as PushRow); setState('on')
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+  }
+  const disable = async () => {
+    const reg = await navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription()
+    if (sub) { await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe() }
+    setRow(null); setState('off')
+  }
+  const update = async (p: Partial<PushRow>) => { if (!row) return; setRow({ ...row, ...p }); await supabase.from('push_subscriptions').update(p).eq('id', row.id) }
+  const hours = Array.from({ length: 24 }, (_, h) => h)
+  const hl = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString('en-AU', { hour: 'numeric' })
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
+      <h3>Push on this device</h3>
+      {state === 'install' && <p className="small muted">On iPhone, add EOS to your Home Screen first (Share, then Add to Home Screen), open it from there, then turn push on here.</p>}
+      {state === 'unsupported' && <p className="small muted">This browser cannot take push notices. Notices still show under the bell.</p>}
+      {state === 'blocked' && <p className="small t-warn">! Notifications are blocked for EOS in this browser's settings. Allow them there, then come back.</p>}
+      {state === 'off' && <button className="btn primary" style={{ marginTop: 6 }} onClick={enable}>Turn on push</button>}
+      {state === 'on' && row && <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
+        <p className="small t-ok">✓ Push is on for this device. Red tags always come through.</p>
+        <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>Quiet from
+          <select className="field" value={row.quiet_from ?? ''} onChange={e => update({ quiet_from: e.target.value === '' ? null : +e.target.value, quiet_to: row.quiet_to ?? 6 })}><option value="">Off</option>{hours.map(h => <option key={h} value={h}>{hl(h)}</option>)}</select>
+          to <select className="field" value={row.quiet_to ?? ''} disabled={row.quiet_from == null} onChange={e => update({ quiet_to: +e.target.value })}>{hours.map(h => <option key={h} value={h}>{hl(h)}</option>)}</select></label>
+        <label className="small" style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 48 }}><input type="checkbox" checked={row.digest} onChange={e => update({ digest: e.target.checked })} style={{ width: 22, height: 22 }} /> One summary at 6 am instead of single pushes (red tags still come straight away)</label>
+        <button className="btn" onClick={disable}>Turn off push on this device</button>
+      </div>}
+      {err && <p className="small t-bad" role="alert">✕ {err}</p>}
+    </div>
+  )
+}
