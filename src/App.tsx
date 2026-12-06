@@ -28,6 +28,7 @@ const ClientPortal = pick(() => import('./pages/Portal'), 'ClientPortal')
 const Overview = pick(() => import('./pages/Overview'), 'Overview')
 const BdPage = pick(() => import('./pages/Bd'), 'BdPage')
 const UsersPage = pick(() => import('./pages/Users'), 'UsersPage')
+const CommercialPage = pick(() => import('./pages/CommercialHub'), 'CommercialPage')
 const WalkMode = pick(() => import('./components/Runs'), 'WalkMode')
 const Wait = () => <div className="center muted">Loading…</div>
 
@@ -92,6 +93,7 @@ export default function App() {
   switch (page) {
     case 'overview': body = <Overview sub={arg} />; break
     case 'users': body = <UsersPage me={profile} />; break
+    case 'commercial': body = <CommercialPage sub={arg} role={profile.role} />; break
     case 'clients': body = <Clients role={profile.role} />; break
     case 'client': body = <ClientPage id={arg ?? ''} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'projects': body = <Projects role={profile.role} />; break

@@ -342,3 +342,18 @@ textarea.field { font: inherit; line-height: 1.5 }
   .sch-col { display: none; } .sch-col.on { display: block; }
   .sch-side:first-child { order: 2; }
 }
+
+/* MoneyBags dashboard */
+.mb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.mb-grid h2 { font-size: 16px; margin-bottom: 6px; }
+.mb-bar { fill: var(--green, #339037); }
+.mb-bar2 { fill: var(--muted, #8e948f); opacity: .6; }
+.mb-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--green, #339037); }
+.mb-key.b { background: var(--muted, #8e948f); opacity: .6; }
+.mb-axis { display: grid; font-size: 12px; color: var(--muted); text-align: center; margin-top: 2px; }
+.mb-hbars { display: grid; gap: 8px; margin-top: 6px; }
+.mb-hrow { display: grid; grid-template-columns: minmax(120px, 1.2fr) 1fr auto; gap: 8px; align-items: center; }
+.mb-htrack { height: 10px; border-radius: 6px; background: var(--line, #2a2f2b); overflow: hidden; }
+.mb-hfill { height: 100%; background: var(--green, #339037); border-radius: 6px; }
+.mb-line { fill: none; stroke: var(--neon, #39ff88); stroke-width: 2; }
+.mb-area { fill: var(--green, #339037); opacity: .18; stroke: none; }
