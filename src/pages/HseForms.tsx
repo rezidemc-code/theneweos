@@ -1,15 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { go } from '../lib/route'
 import { Choice, Field, FilePicker, Multi, PhotoPicker, Rows, Section, nowLocal, uploadHseFiles, uploadHsePhotos } from '../components/HseKit'
+import { HazardControls, MIN_BY_HAND, byHand, type HazardRow } from '../components/HazardControls'
 
 interface Me { id: string; name: string }
-type Proj = { id: string; job_no: string; name: string; sites: { name: string; town: string } | null }
+type Proj = { id: string; job_no: string; name: string; sites: { name: string; town: string; lat: number | null; lng: number | null } | null }
 type Act = { action: string; owner: string; due: string }
 
 function useProjects() {
-  return useQuery<Proj[]>(() => supabase.from('projects').select('id,job_no,name,sites(name,town)').order('job_no'))
+  return useQuery<Proj[]>(() => supabase.from('projects').select('id,job_no,name,sites(name,town,lat,lng)').order('job_no'))
 }
 function ProjectPick({ value, onChange, projects }: { value: string; onChange: (v: string) => void; projects: Proj[] }) {
   return (
@@ -219,6 +220,36 @@ export function HazardForm({ me }: { me: Me }) {
   )
 }
 
+/* =============== Weather forecast (AV, 6 Dec 2026: prefill weather) =============== */
+const WMO: Record<number, string> = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 80: 'Showers', 81: 'Showers', 82: 'Heavy showers', 95: 'Thunderstorms', 96: 'Thunderstorms with hail', 99: 'Thunderstorms with hail' }
+type Wx = { maxT: string; gusts: string; note: string; place: string }
+function useForecast(site: Proj['sites'], date: string) {
+  const [st, setSt] = useState<{ data: Wx | null; loading: boolean; err: string | null }>({ data: null, loading: false, err: null })
+  const lat = site?.lat, lng = site?.lng, place = site ? `${site.name}, ${site.town}` : ''
+  useEffect(() => {
+    if (lat == null || lng == null || !date) return
+    let live = true
+    const run = async () => {
+      setSt({ data: null, loading: true, err: null })
+      try {
+        if (!navigator.onLine) throw new Error('offline')
+        const q = `latitude=${lat}&longitude=${lng}&daily=weather_code,temperature_2m_max,wind_speed_10m_max,wind_gusts_10m_max,precipitation_probability_max,uv_index_max&timezone=Australia%2FPerth&start_date=${date}&end_date=${date}`
+        const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        const d = (await r.json()).daily
+        const v = (k: string) => (d?.[k]?.[0] ?? null) as number | null
+        if (v('temperature_2m_max') == null) throw new Error('no forecast for that date')
+        const parts = [WMO[v('weather_code') ?? -1] ?? null, v('wind_speed_10m_max') != null ? `wind up to ${Math.round(v('wind_speed_10m_max')!)} km/h` : null,
+          v('precipitation_probability_max') != null ? `rain chance ${v('precipitation_probability_max')}%` : null, v('uv_index_max') != null ? `UV ${Math.round(v('uv_index_max')!)}` : null].filter(Boolean)
+        if (live) setSt({ loading: false, err: null, data: { maxT: String(Math.round(v('temperature_2m_max')!)), gusts: v('wind_gusts_10m_max') != null ? String(Math.round(v('wind_gusts_10m_max')!)) : '', note: `${parts.join(', ')} (forecast)`, place } })
+      } catch (e) { if (live) setSt({ data: null, loading: false, err: e instanceof Error ? e.message : String(e) }) }
+    }
+    run()
+    return () => { live = false }
+  }, [lat, lng, date, place])
+  return st
+}
+
 /* =============== Daily pre-start =============== */
 const HIGH_RISK = ['Work at height above 2m', 'Live plant / energised', 'Confined space', 'Hot works', 'Crane or EWP lift', 'Penetration / core drilling', 'Working over water', 'Public interface', 'Night shift', 'Asbestos-known area']
 
@@ -226,7 +257,7 @@ export function PrestartForm({ me }: { me: Me }) {
   const projects = useProjects()
   const [f, setF] = useState({ project_id: startProject(), site: '', date: new Date().toLocaleDateString('en-CA'), start: '06:30', by: me.name, maxT: '', gusts: '', weatherNote: '', toolbox: '', muster: '', firstAid: '', hospital: '', other: '' })
   const [tasks, setTasks] = useState<{ task: string; owner: string; ref: string }[]>([{ task: '', owner: '', ref: '' }])
-  const [hazards, setHazards] = useState<{ hazard: string; control: string }[]>([{ hazard: '', control: '' }])
+  const [hazards, setHazards] = useState<HazardRow[]>([{ hazard: '', control: '' }, { hazard: '', control: '' }])
   const [hrw, setHrw] = useState<string[]>([])
   const [people, setPeople] = useState<{ name: string; role: string; signed_at?: string }[]>([{ name: me.name, role: 'Supervisor' }])
   const [files, setFiles] = useState<File[]>([])
@@ -234,7 +265,9 @@ export function PrestartForm({ me }: { me: Me }) {
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
   const signed = people.filter(p => p.signed_at).length
-  const need = [!f.project_id && 'project', !tasks.some(t => t.task.trim()) && 'a task', hazards.some(h => h.hazard.trim() && !h.control.trim()) && 'a control for every hazard',
+  const wx = useForecast((projects.data ?? []).find(p => p.id === f.project_id)?.sites ?? null, f.date)
+  useEffect(() => { if (wx.data) setF(x => ({ ...x, maxT: wx.data!.maxT, gusts: wx.data!.gusts, weatherNote: wx.data!.note })) }, [wx.data])
+  const need = [!f.project_id && 'project', !tasks.some(t => t.task.trim()) && 'a task', hazards.some(h => h.hazard.trim() && !h.control.trim()) && 'a control for every hazard', byHand(hazards) < MIN_BY_HAND && `${MIN_BY_HAND} hazards and controls typed by hand`,
     !people.some(p => p.name.trim()) && 'people on site', people.some(p => p.name.trim() && !p.signed_at) && 'everyone to sign'].filter(Boolean) as string[]
 
   const submit = async () => {
@@ -266,7 +299,8 @@ export function PrestartForm({ me }: { me: Me }) {
           <Field label="Pre-start taken by" value={f.by} onChange={v => set({ by: v })} />
         </div>
       </Section>
-      <Section title="Weather" hint="Enter today's forecast. If it crosses your wind or heat limits, add it as a hazard below.">
+      <Section title="Weather" hint="Prefilled from the forecast for the site. Check it against the sky and fix it if it's wrong. If it crosses your wind or heat limits, add it as a hazard below.">
+        <p className="small muted" role="status" style={{ marginBottom: 8 }}>{wx.loading ? 'Getting the forecast…' : wx.err ? `✕ Forecast not available (${wx.err}). Enter it by hand.` : wx.data ? `✓ Forecast for ${wx.data.place}, ${f.date}. Source: Open-Meteo.` : 'Pick a project with a site to prefill the forecast.'}</p>
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))' }}>
           <Field label="Max °C" type="number" value={f.maxT} onChange={v => set({ maxT: v })} />
           <Field label="Gusts km/h" type="number" value={f.gusts} onChange={v => set({ gusts: v })} />
@@ -277,7 +311,7 @@ export function PrestartForm({ me }: { me: Me }) {
         <Rows cols={[['task', 'Task'], ['owner', 'Who'], ['ref', 'Quote / item']]} rows={tasks} setRows={setTasks} addLabel="Add task" />
       </Section>
       <Section title="Hazards and controls" hint="A hazard with no control is just a list.">
-        <Rows cols={[['hazard', 'Hazard'], ['control', 'Control']]} rows={hazards} setRows={setHazards} addLabel="Add hazard" />
+        <HazardControls rows={hazards} setRows={setHazards} />
       </Section>
       <Section title="High-risk work today" hint="Anything ticked here needs its permit or paperwork sighted before the crew starts.">
         <Multi label="High-risk work" options={HIGH_RISK} value={hrw} onChange={setHrw} />
@@ -314,12 +348,12 @@ export function PrestartForm({ me }: { me: Me }) {
 export function Take5Form({ me }: { me: Me }) {
   const projects = useProjects()
   const [f, setF] = useState({ project_id: startProject(), loc: '', task: '', stop: null as string | null, ppe: null as string | null, permits: null as string | null, safe: null as string | null, note: '', sign: false })
-  const [hazards, setHazards] = useState<{ hazard: string; control: string }[]>([{ hazard: '', control: '' }])
+  const [hazards, setHazards] = useState<HazardRow[]>([{ hazard: '', control: '' }, { hazard: '', control: '' }])
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
-  const need = [!f.project_id && 'project', !f.task.trim() && 'the task', !hazards.some(h => h.hazard.trim()) && 'at least one hazard', hazards.some(h => h.hazard.trim() && !h.control.trim()) && 'a control for every hazard',
+  const need = [!f.project_id && 'project', !f.task.trim() && 'the task', hazards.some(h => h.hazard.trim() && !h.control.trim()) && 'a control for every hazard', byHand(hazards) < MIN_BY_HAND && `${MIN_BY_HAND} hazards and controls typed by hand`,
     !f.stop && 'question 1', !f.ppe && 'question 2', !f.permits && 'question 3', !f.safe && 'question 4', f.safe === 'No' && !f.note.trim() && 'what you are doing about it', !f.sign && 'your sign-off'].filter(Boolean) as string[]
   const submit = async () => {
     setBusy(true); setErr(null)
@@ -346,7 +380,7 @@ export function Take5Form({ me }: { me: Me }) {
         <Field label="Where" value={f.loc} onChange={v => set({ loc: v })} placeholder="Area, bay or level" />
       </div>
       <div style={{ marginTop: 10 }}><Field label="What's the task?" value={f.task} onChange={v => set({ task: v })} /></div>
-      <Section title="What could hurt you or others, and how will you control it?"><Rows cols={[['hazard', 'Hazard'], ['control', 'Control']]} rows={hazards} setRows={setHazards} addLabel="Add hazard" /></Section>
+      <Section title="What could hurt you or others, and how will you control it?"><HazardControls rows={hazards} setRows={setHazards} /></Section>
       <Section title="1. Have you stopped and looked at the whole work area?"><Choice label="Stopped and looked" options={YN} value={f.stop as 'Yes'} onChange={v => set({ stop: v })} /></Section>
       <Section title="2. Have you got the right PPE and tools for this task?"><Choice label="PPE and tools" options={YN} value={f.ppe as 'Yes'} onChange={v => set({ ppe: v })} /></Section>
       <Section title="3. Are the permits and paperwork for this task in place?"><Choice label="Permits" options={[...YN, 'Not needed'] as const} value={f.permits as 'Yes'} onChange={v => set({ permits: v })} /></Section>
