@@ -54,7 +54,7 @@ export function SignIn() {
           <button type="button" role="radio" aria-checked={mode === 'email'} className={mode === 'email' ? 'on' : ''} onClick={() => pick('email')}>Email</button>
         </div>
         {mode === 'pin' ? <>
-          <label className="small">Full name<input className="field" autoComplete="username" autoCapitalize="words" required value={name} onChange={e => setName(e.target.value)} placeholder="First and last name" /></label>
+          <label className="small">Full name<input className="field" autoComplete="name" autoCapitalize="words" required value={name} onChange={e => setName(e.target.value)} placeholder="First and last name, or work email" /></label>
           <label className="small" style={{ display: 'block', marginTop: 10 }}>PIN<input className="field num" type="password" inputMode="numeric" autoComplete="current-password" pattern="[0-9]{6}" maxLength={6} required value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="6 digits" /></label>
         </> : <>
           <label className="small">Email<input className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>

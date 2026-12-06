@@ -31,7 +31,8 @@ Deno.serve(async req => {
   }
 
   const { data: people } = await admin.from('profiles').select('id,email,full_name').eq('pin_login', true)
-  const person = (people ?? []).find(p => (p.full_name ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === key)
+  // Full name, or the work email (browsers often autofill the email into the name box)
+  const person = (people ?? []).find(p => (p.full_name ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === key || (p.email ?? '').toLowerCase() === key)
   if (!person?.email) return await fail()
 
   const anon = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } })

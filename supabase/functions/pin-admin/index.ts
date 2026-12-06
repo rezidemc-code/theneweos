@@ -18,12 +18,24 @@ Deno.serve(async req => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 
   const b = await req.json().catch(() => ({})) as { action?: string; full_name?: string; role?: string; pin?: string; email?: string; user_id?: string }
+  // Remove: block sign-in and clear the role. The name stays on records they signed. Restore undoes it.
+  if (b.action === 'remove' || b.action === 'restore') {
+    if (!b.user_id) return json({ error: 'Who?' }, 400)
+    if (b.user_id === u.user.id) return json({ error: 'You cannot remove yourself.' }, 400)
+    const off = b.action === 'remove'
+    const r = await admin.auth.admin.updateUserById(b.user_id, { ban_duration: off ? '876000h' : 'none' })
+    if (r.error) return json({ error: r.error.message }, 400)
+    const p = await admin.from('profiles').update(off ? { role: null, pin_login: false, removed_at: new Date().toISOString() } : { removed_at: null }).eq('id', b.user_id)
+    if (p.error) return json({ error: p.error.message }, 400)
+    return json({ ok: true })
+  }
+
   const pin = (b.pin ?? '').trim()
   if (!/^\d{6}$/.test(pin)) return json({ error: 'The PIN must be 6 digits.' }, 400)
   if (/^(\d)\1{5}$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) return json({ error: 'Pick a PIN that is not all one digit or a straight run.' }, 400)
 
   const nameTaken = async (name: string, except?: string) => {
-    const { data } = await admin.from('profiles').select('id,full_name').eq('pin_login', true)
+    const { data } = await admin.from('profiles').select('id,full_name').eq('pin_login', true).is('removed_at', null)
     return (data ?? []).some(p => p.id !== except && clean(p.full_name ?? '').toLowerCase() === name.toLowerCase())
   }
 

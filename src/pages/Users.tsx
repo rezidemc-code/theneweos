@@ -15,11 +15,12 @@ const ROLES: { v: Role; l: string; d: string }[] = [
 export function UsersPage({ me }: { me: Profile }) {
   const [tick, setTick] = useState(0)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const users = useQuery<(Profile & { pin_login: boolean })[]>(() => supabase.from('profiles').select('id,email,full_name,role,pin_login').order('full_name'), [tick])
+  const users = useQuery<(Profile & { pin_login: boolean; removed_at: string | null })[]>(() => supabase.from('profiles').select('id,email,full_name,role,pin_login,removed_at').order('full_name'), [tick])
   const [add, setAdd] = useState({ full_name: '', role: '', pin: '', email: '' })
   const [pinFor, setPinFor] = useState<string | null>(null)
   const [newPin, setNewPin] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
   const call = async (body: Record<string, string>) => {
     setBusy(true); setMsg(null)
     const { data, error } = await supabase.functions.invoke('pin-admin', { body })
@@ -42,7 +43,12 @@ export function UsersPage({ me }: { me: Profile }) {
     await supabase.from('events').insert({ kind: 'user', tone: 'info', title: `Role changed: ${u.full_name ?? u.email}`, detail: `${role || 'no role'}, by ${me.full_name ?? me.email}` })
     setMsg({ ok: true, text: `${u.full_name ?? u.email} is now ${ROLES.find(x => x.v === role)?.l ?? 'without a role'}.` }); setTick(t => t + 1)
   }
-  const rows = users.data ?? []
+  const allRows = users.data ?? []
+  const rows = allRows.filter(u => !u.removed_at)
+  const removed = allRows.filter(u => u.removed_at)
+  const removeUser = async (u: Profile, action: 'remove' | 'restore') => {
+    if (await call({ action, user_id: u.id })) { setMsg({ ok: true, text: action === 'remove' ? `${u.full_name ?? u.email} is removed and can no longer sign in. Their name stays on records they signed.` : `${u.full_name ?? u.email} is restored. Give them a role and a PIN to let them back in.` }); setConfirmId(null); setTick(t => t + 1) }
+  }
   const waiting = rows.filter(u => !u.role).length
   return (
     <div>
@@ -64,7 +70,7 @@ export function UsersPage({ me }: { me: Profile }) {
         </div>
       </div>
       <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
-        <thead><tr><th>Full name (used to sign in)</th><th>Email</th><th>Role</th><th>PIN</th></tr></thead>
+        <thead><tr><th>Full name (used to sign in)</th><th>Email</th><th>Role</th><th>PIN</th><th /></tr></thead>
         <tbody>{rows.map(u => (
           <tr key={u.id}>
             <td><input key={`${u.id}${u.full_name}`} className="field" style={{ minHeight: 48, marginTop: 0 }} defaultValue={u.full_name ?? ''} aria-label={`Full name for ${u.email}`} onBlur={e => rename(u, e.target.value)} />{u.id === me.id && <span className="muted small"> (you)</span>}</td>
@@ -80,9 +86,21 @@ export function UsersPage({ me }: { me: Profile }) {
                 <button className="btn" onClick={() => { setPinFor(null); setNewPin('') }}>Cancel</button></span>
               : <span>{u.pin_login ? <span className="status t-ok"><span aria-hidden="true">✓</span>PIN set</span> : <span className="muted small">None</span>}{' '}
                 <button className="btn" onClick={() => { setPinFor(u.id); setNewPin('') }}>{u.pin_login ? 'Reset PIN' : 'Set PIN'}</button></span>}</td>
+            <td>{u.id !== me.id && (confirmId === u.id
+              ? <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span className="small t-bad">Remove {u.full_name ?? u.email}?</span>
+                <button className="btn" style={{ borderColor: 'var(--bad)' }} disabled={busy} onClick={() => removeUser(u, 'remove')}>✕ Yes, remove</button>
+                <button className="btn" onClick={() => setConfirmId(null)}>Keep</button></span>
+              : <button className="btn" onClick={() => setConfirmId(u.id)} aria-label={`Remove ${u.full_name ?? u.email}`}>Remove</button>)}</td>
           </tr>))}
-          {rows.length === 0 && !users.error && <tr><td colSpan={4} className="muted">Loading…</td></tr>}</tbody>
+          {rows.length === 0 && !users.error && <tr><td colSpan={5} className="muted">Loading…</td></tr>}</tbody>
       </table></div>
+      {removed.length > 0 && <div className="card" style={{ marginTop: 16 }}>
+        <h2>Removed</h2>
+        <p className="muted small">Cannot sign in. Kept so their name stays on the records they signed.</p>
+        <div className="list" style={{ marginTop: 8 }}>{removed.map(u => <div key={u.id} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+          <span><b>{u.full_name ?? u.email}</b> <span className="muted small">removed {new Date(u.removed_at!).toLocaleDateString('en-AU')}</span></span>
+          <button className="btn" disabled={busy} onClick={() => removeUser(u, 'restore')}>Restore</button></div>)}</div>
+      </div>}
     </div>
   )
 }
