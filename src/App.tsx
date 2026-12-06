@@ -6,6 +6,7 @@ import { TopNav } from './components/TopNav'
 import { Home } from './pages/Home'
 import { Projects, ProjectPage } from './pages/Projects'
 import { Tags, TagPage, PublicTag } from './pages/Tags'
+import { HsePage } from './pages/Hse'
 import { Pending, Placeholder, SignIn } from './pages/Other'
 import { Clients, ClientPage } from './pages/Clients'
 import { QuotesPage } from './pages/Quotes'
@@ -44,7 +45,7 @@ export default function App() {
     case 'project': body = <ProjectPage jobNo={decodeURIComponent(arg ?? '')} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'tags': body = <Tags />; break
     case 'tag': body = <TagPage tagNo={decodeURIComponent(arg ?? '')} action={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
-    case 'hse': body = <Placeholder title="HSE" blurb="Prestarts, Take 5s, hazards, incidents and corrective actions." />; break
+    case 'hse': body = <HsePage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'quotes': body = <QuotesPage tab={arg} arg={rest[0]} projectId={rest[1]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'yard': body = <Placeholder title="Yard" blurb="Stock, material requests, picking, dispatch, the weekly planner and the crew register." />; break
     default: body = <Home />
