@@ -1,3 +1,4 @@
+import { InspectionRuns } from '../components/Runs'
 import { OnboardingImport } from '../components/OnboardingImport'
 import { useMemo, useRef, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
@@ -599,14 +600,14 @@ const slotText = (ld: Load) => ld.deliver_on ? `${new Date(ld.deliver_on + 'T12:
 
 // ---------------------------------------------------------------- planner, its own section (AV, 6 Dec 2026)
 export function PlannerPage({ sub, role }: { sub?: string; role: Role | null }) {
-  const crew = sub === 'crew'
+  const crew = sub === 'crew', runs = sub === 'inspections'
   return (
     <main>
       <div className="head"><div><h1>Planner</h1><p className="muted small">Who is on which job each day. Crew come from the crew register.</p></div></div>
       <div className="chips" role="tablist" style={{ marginBottom: 16 }}>
-        {[['', 'Week'], ['crew', 'Crew register']].map(([k, l]) => <a key={k} role="tab" aria-selected={crew === !!k} className={`chip ${crew === !!k ? 'on' : ''}`} href={`#/planner${k ? '/' + k : ''}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }}>{l}</a>)}
+        {[['', 'Week'], ['inspections', 'Inspection runs'], ['crew', 'Crew register']].map(([k, l]) => <a key={k} role="tab" aria-selected={(sub ?? '') === k} className={`chip ${(sub ?? '') === k ? 'on' : ''}`} href={`#/planner${k ? '/' + k : ''}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }}>{l}</a>)}
       </div>
-      {crew ? <Crew role={role} /> : <Planner role={role} />}
+      {crew ? <Crew role={role} /> : runs ? <InspectionRuns role={role} /> : <Planner role={role} />}
     </main>
   )
 }

@@ -71,7 +71,7 @@ async function uploadPhotos(projectId: string, tagNo: string, kind: string, file
   return uploadAll(files, (f, i) => `${projectId}/tags/${tagNo}/${kind}-${stamp}-${i}.${extOf(f)}`, { photos: true })
 }
 
-export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Tag; me: Me; onDone: () => void }) {
+export function TagAction({ action, tag, me, onDone, after }: { action: Action; tag: Tag; me: Me; onDone: () => void; after?: () => void }) {
   const [zones, setZones] = useState<Record<string, { a: ZoneAns | null; note: string }>>(() => Object.fromEntries(ZONES.map(z => [z, { a: null, note: '' }])))
   const [yn, setYn] = useState<Record<string, boolean | null>>({})
   const [txt, setTxt] = useState<Record<string, string>>({})
@@ -154,7 +154,7 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
       if (u.error) throw new Error(u.error.message)
       await supabase.from('events').insert({ project_id: tag.project_id, kind: 'tag', tone: ev.tone, title: ev.title, detail: ev.detail })
       await draft.clear()
-      onDone(); go(next ?? `tag/${tag.tag_no}`)
+      onDone(); if (after) after(); else go(next ?? `tag/${tag.tag_no}`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     }

@@ -24,6 +24,7 @@ const HandoverPage = pick(() => import('./components/Handover'), 'HandoverPage')
 const AcceptQuote = pick(() => import('./pages/AcceptQuote'), 'AcceptQuote')
 const TagLabels = pick(() => import('./components/Qr'), 'TagLabels')
 const ClientPortal = pick(() => import('./pages/Portal'), 'ClientPortal')
+const WalkMode = pick(() => import('./components/Runs'), 'WalkMode')
 const Wait = () => <div className="center muted">Loading…</div>
 
 // Label every table cell with its column header, so tables can stack into cards on phones
@@ -86,6 +87,7 @@ export default function App() {
     case 'yard': body = <YardPage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'handover': body = <HandoverPage jobNo={decodeURIComponent(arg ?? '')} tagNo={rest[0] ? decodeURIComponent(rest[0]) : undefined} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'labels': body = <TagLabels jobNo={decodeURIComponent(arg ?? '')} />; break
+    case 'walk': body = <WalkMode jobNo={decodeURIComponent(arg ?? '')} week={Number(rest[0] ?? 0)} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }

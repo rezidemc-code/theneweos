@@ -218,3 +218,10 @@ textarea.field { font: inherit; line-height: 1.5 }
 .hit { display: flex; gap: 10px; align-items: center; min-height: 48px; padding: 6px 10px; background: none; border: 0; border-radius: 10px; color: inherit; font: inherit; cursor: pointer; text-align: left }
 .hit.on { background: var(--acc-soft) } kbd { font: 600 11px Mulish, sans-serif; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; margin-left: 6px; color: var(--muted) }
 .desk-inline { display: inline } @media (max-width: 700px) { .desk-inline { display: none } }
+.runs-bars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: end }
+.runs-col { display: grid; gap: 6px; justify-items: center; text-align: center }
+.runs-bar { height: 120px; width: 100%; max-width: 70px; display: flex; align-items: flex-end; background: var(--card2); border-radius: 8px; overflow: hidden }
+.runs-bar i { display: block; width: 100%; background: color-mix(in srgb, var(--acc) 55%, transparent); transition: height .4s } .runs-bar i.now { background: var(--acc) }
+.walk-steps { display: flex; gap: 4px; margin-bottom: 12px } .walk-steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--line) }
+.walk-steps i.ok { background: var(--ok) } .walk-steps i.cur { background: var(--warn) } .walk-steps i.skip { background: var(--muted) }
+@media (prefers-reduced-motion: reduce) { .runs-bar i { transition: none } }
