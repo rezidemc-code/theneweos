@@ -225,3 +225,11 @@ textarea.field { font: inherit; line-height: 1.5 }
 .walk-steps { display: flex; gap: 4px; margin-bottom: 12px } .walk-steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--line) }
 .walk-steps i.ok { background: var(--ok) } .walk-steps i.cur { background: var(--warn) } .walk-steps i.skip { background: var(--muted) }
 @media (prefers-reduced-motion: reduce) { .runs-bar i { transition: none } }
+.plan { position: relative; overflow: hidden; background: var(--card2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); touch-action: pan-y; user-select: none; max-height: 70vh }
+.plan.placing { cursor: crosshair; outline: 2px solid var(--warn); outline-offset: -2px }
+.plan-inner { position: relative; transform-origin: 0 0; transition: transform .15s }
+.plan img { display: block; width: 100%; height: auto; pointer-events: auto }
+.pin { position: absolute; display: inline-flex; gap: 3px; align-items: center; min-height: 32px; min-width: 44px; padding: 2px 8px; border-radius: 10px 10px 10px 2px; background: var(--card); border: 2px solid currentColor; font: 800 13px Mulish, sans-serif; cursor: pointer; white-space: nowrap; transform-origin: 50% 100% }
+.pin.on { box-shadow: 0 0 0 3px var(--acc) }
+.plan-pop { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line) }
+@media (prefers-reduced-motion: reduce) { .plan-inner { transition: none } }

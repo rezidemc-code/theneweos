@@ -10,6 +10,7 @@ import { ProjectHse } from '../components/ProjectHse'
 import { Commercial } from '../components/Commercial'
 import { AllocateTag } from '../components/Handover'
 import { canAct } from '../components/TagActions'
+import { SitePlan } from '../components/SitePlan'
 
 const STATUSES = ['lead', 'quoted', 'awarded', 'mobilising', 'active', 'on_hold', 'demobilising', 'complete', 'lost']
 const canAdd = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin' || r === 'supervisor'
@@ -77,6 +78,7 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
       <div style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
       <div style={{ marginTop: 16 }}><Commercial project={pr} role={role} onChanged={() => setTick(t => t + 1)} /></div>
       <div style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
+      <div style={{ marginTop: 16 }}><SitePlan project={pr as typeof pr & { site_plan_path?: string | null }} tags={tags.data ?? []} role={role} onChange={() => setTick(t => t + 1)} /></div>
       <div style={{ marginTop: 16 }}><ProjectHse project={pr} role={role} me={me} /></div>
       <div style={{ marginTop: 16 }}><MaterialOnSite project={{ ...pr, client_id: pr.clients?.id ?? (pr as unknown as { client_id: string }).client_id }} role={role} /></div>
       <div className="grid g2" style={{ marginTop: 16 }}>
