@@ -2,10 +2,18 @@
 export const STAGES = ['Blue Sky', 'Tendered', 'Active', 'Completed', 'Lost'] as const
 export type Stage = typeof STAGES[number]
 export const OPEN: Stage[] = ['Blue Sky', 'Tendered']
+// The three BD registers, as in the current BD register (AV, 6 Dec 2026)
+export const DIVISIONS = ['Metro', 'Ropes', 'Regional'] as const
+export type Division = typeof DIVISIONS[number]
+export const SCOPES = [...DIVISIONS, 'Corporate'] as const
+export type Scope = typeof SCOPES[number]
+// Likely % ladder used in meetings, from the current BD register
+export const LIKELY_STEPS: [number, string][] = [[10, 'project announced'], [20, 'tender invitation'], [30, 'tender clarifications'], [40, 'tender presentation'], [60, 'contract discussion'], [80, 'contract conforming'], [100, 'contract award']]
+export const PRIORITIES: [number, string][] = [[1, 'Critical'], [2, 'High'], [3, 'Medium'], [4, 'Low'], [5, 'Watch']]
 export const LOST_REASONS = ['Price', 'Went to incumbent', 'Went to another contractor', 'Client did not win', 'Project cancelled or on hold', 'No reply', 'Other']
 
 export interface BdJob {
-  id: string; ref: number; client_id: string; client_division_id: string | null; project_name: string; stage: Stage
+  id: string; ref: number; division: Division; client_id: string; client_division_id: string | null; project_name: string; stage: Stage
   value: number; likely: number | null; owner_id: string | null; priority: number | null
   start_on: string | null; finish_on: string | null; next_step: string | null; follow_up: string | null; last_contact: string | null
   quote_id: string | null; project_id: string | null; lost_reason: string | null; lost_to: string | null
@@ -77,7 +85,7 @@ export const short = (n: number) => n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >
 // CSV with estimates marked, so an export never passes off a guess as the owner's call
 export function toCsv(jobs: BdJob[], hist: ReturnType<typeof historyRates>, owner: (id: string | null) => string) {
   const q = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
-  const head = ['Ref', 'Stage', 'Client', 'Project', 'Value', 'Likely %', 'Likely is', 'Weighted', 'Owner', 'Last contact', 'Next step', 'Follow-up', 'Quote', 'Lost reason', 'Lost to']
-  const rows = jobs.map(j => { const l = likelyOf(j, hist); return [j.ref, j.stage, j.clients?.name, j.project_name, j.value, l?.pct ?? '', l ? (l.est ? 'Estimate from history' : 'Set by owner') : 'Not set', l ? Math.round(j.value * l.pct / 100) : '', owner(j.owner_id), j.last_contact, j.next_step, j.follow_up, j.quotes?.quote_no, j.lost_reason, j.lost_to] })
+  const head = ['Ref', 'Division', 'Stage', 'Client', 'Project', 'Value', 'Likely %', 'Likely is', 'Weighted', 'Owner', 'Last contact', 'Next step', 'Follow-up', 'Quote', 'Lost reason', 'Lost to']
+  const rows = jobs.map(j => { const l = likelyOf(j, hist); return [j.ref, j.division, j.stage, j.clients?.name, j.project_name, j.value, l?.pct ?? '', l ? (l.est ? 'Estimate from history' : 'Set by owner') : 'Not set', l ? Math.round(j.value * l.pct / 100) : '', owner(j.owner_id), j.last_contact, j.next_step, j.follow_up, j.quotes?.quote_no, j.lost_reason, j.lost_to] })
   return [head, ...rows].map(r => r.map(q).join(',')).join('\n')
 }
