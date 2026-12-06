@@ -488,3 +488,22 @@ details[open] > summary .muted.small { display: none }
 .site-here, .site-ask { margin-bottom: 12px; border-color: var(--acc) }
 @media (max-width: 700px) { .site-ask { display: grid !important; gap: 10px } .site-here .pj-sum-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
 @media (min-width: 701px) { .pj-sum-grid { display: none } }
+
+/* ---------- Phone forms: one question at a time (AV, 6 Dec 2026) ---------- */
+.obo { margin-top: 12px }
+.obo-head { scroll-margin-top: 76px; outline: none }
+.obo-head p { margin: 6px 0 0 }
+.obo-bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden } .obo-bar i { display: block; height: 100%; background: var(--acc); transition: width .2s }
+.obo-q { margin-top: 10px; display: grid; align-content: start; gap: 10px; animation: eosRise .25s ease-out both }
+.obo-q > label.small:not([style*="flex"]) { font-size: 18px; font-weight: 700 }
+.obo-q .field { font-size: 17px; font-weight: 500 }
+.obo-sec { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; font-size: 13px; color: var(--muted); margin: 0 }
+.obo-lead { display: grid; gap: 8px } .obo-lead p { margin: 0 }
+.obo-foot { position: sticky; bottom: var(--bottom-bar, 0px); z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg) }
+.obo-foot > .btn { flex: 1 1 40% } .obo-foot > .small { flex: 1 1 100% }
+.obo-prev { flex-basis: 100% !important; order: 9 }
+@media (prefers-reduced-motion: reduce) { .obo-q { animation: none } .obo-bar i { transition: none } }
+.hz-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2) }
+.hz-top { display: flex; gap: 8px; align-items: flex-end } .hz-x { width: 48px; padding: 0; flex: none }
+.hz-row select.field { background: var(--card) }
+.obo-q .chips .chip { flex: 1 1 28%; min-height: 56px; justify-content: center }

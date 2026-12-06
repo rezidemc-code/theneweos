@@ -1,3 +1,4 @@
+import { OneByOne, useIsPhone } from './OneByOne'
 import { useRef, useState } from 'react'
 import { supabase, type Role, type Tag } from '../lib/supabase'
 import { go } from '../lib/route'
@@ -140,6 +141,7 @@ export async function runTagAction({ action, tag, me, zones, yn, txt, notes, fil
 }
 
 export function TagAction({ action, tag, me, onDone, after }: { action: Action; tag: Tag; me: Me; onDone: () => void; after?: () => void }) {
+  const phone = useIsPhone()
   const [zones, setZones] = useState<Record<string, { a: ZoneAns | null; note: string }>>(() => Object.fromEntries(ZONES.map(z => [z, { a: null, note: '' }])))
   const [yn, setYn] = useState<Record<string, boolean | null>>({})
   // S05: the reason typed in the phone's More actions sheet carries into the form
@@ -221,6 +223,8 @@ export function TagAction({ action, tag, me, onDone, after }: { action: Action; 
       <p className="muted small">{tag.location} · {tag.scaffold_type} · {tag.duty}</p>
       <DraftBar d={draft} />
 
+      {(() => {
+        const body = <>
       {(action === 'reinspect' || action === 'initial') && <>
         {action === 'initial' && <p className="small" style={{ marginTop: 8 }}>The first inspection before the scaffold is handed over. A pass puts the tag in service and takes you to the handover.</p>}
         <p className="small t-warn" style={{ marginTop: 8 }}><span aria-hidden="true">!</span> Placeholder checklist, compliance officer to confirm.</p>
@@ -270,12 +274,18 @@ export function TagAction({ action, tag, me, onDone, after }: { action: Action; 
         <input type="checkbox" checked={attest} onChange={e => setAttest(e.target.checked)} style={{ width: 22, height: 22 }} />
         I, <b>{me.name}</b>, did this check myself and the answers are true.
       </label>
+        </>
+        const foot = <>
       <div className="sticky-act">
         {missing.length > 0 && <p className="small muted" style={{ marginTop: 6 }}>Still needed: {missing.join(', ')}.</p>}
         {err && <p className="small t-bad" role="alert" style={{ marginTop: 6 }}>✕ {err}</p>}
         <button className="btn primary" style={{ marginTop: 10, width: '100%', maxWidth: 420 }} disabled={busy || missing.length > 0} onClick={submit}>{busy ? 'Saving…' : `Submit ${title.toLowerCase()}`}</button>
         {!navigator.onLine && <p className="small muted" style={{ marginTop: 6 }}>No signal: this will be kept on this phone and sent when signal returns.</p>}
       </div>
+        </>
+        // Phones: one question at a time (AV, 6 Dec 2026)
+        return phone ? <OneByOne footer={foot} onBack={() => go(`tag/${tag.tag_no}`)} backLabel="Cancel" label={title} scrollOnStart>{body}</OneByOne> : <>{body}{foot}</>
+      })()}
     </div>
   )
 }

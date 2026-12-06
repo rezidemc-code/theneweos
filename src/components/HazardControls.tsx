@@ -2,7 +2,8 @@ import { Field } from './HseKit'
 
 // Hazards with prefilled controls (AV, 6 Dec 2026). Suggested controls come from ETA's scaffold golden rules (GR refs).
 // At least two hazards and controls must still be typed by hand, so the form is never just ticked through.
-export type HazardRow = { hazard: string; control: string; src?: string }
+// Each hazard is picked from a drop-down (AV, 6 Dec 2026: drop-downs, not the tap cloud). "Other" types one by hand.
+export type HazardRow = { hazard: string; control: string; src?: string; own?: boolean }
 export const MIN_BY_HAND = 2
 export const LIBRARY: HazardRow[] = [
   { hazard: 'Fall from height while erecting or working', control: 'Work from a fully decked platform with guardrail, midrail and toeboard. Fit guardrails, bracing and ties as the scaffold goes up.', src: 'GR-33, GR-44' },
@@ -19,32 +20,43 @@ export const LIBRARY: HazardRow[] = [
   { hazard: 'Hot work near sheeting', control: 'Flame retardant sheeting, shields and a spotter.', src: 'GR-68' },
 ]
 export const byHand = (rows: HazardRow[]) => rows.filter(r => !r.src && r.hazard.trim() && r.control.trim()).length
+const OWN = '__own'
 
 export function HazardControls({ rows, setRows }: { rows: HazardRow[]; setRows: (r: HazardRow[]) => void }) {
   const n = byHand(rows)
-  const upd = (i: number, p: Partial<HazardRow>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...p } : x)))
+  const upd = (i: number, p: HazardRow | Partial<HazardRow>, replace = false) => setRows(rows.map((x, j) => (j === i ? (replace ? p as HazardRow : { ...x, ...p }) : x)))
+  const pick = (i: number, v: string) => {
+    if (v === OWN) return upd(i, { hazard: '', control: '', own: true }, true)
+    if (!v) return upd(i, { hazard: '', control: '' }, true)
+    const l = LIBRARY.find(x => x.hazard === v); if (l) upd(i, { ...l }, true)
+  }
   return (
-    <div style={{ display: 'grid', gap: 10 }}>
-      <div>
-        <p className="small muted">Common hazards. Tap to add with a suggested control, then check it fits today's task.</p>
-        <div className="chips" role="group" aria-label="Common hazards" style={{ marginTop: 6 }}>
-          {LIBRARY.map(l => {
-            const on = rows.some(r => r.src && r.hazard === l.hazard)
-            return <button key={l.hazard} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} style={{ minHeight: 48 }}
-              onClick={() => setRows(on ? rows.filter(r => !(r.src && r.hazard === l.hazard)) : [...rows.filter(r => r.hazard.trim() || r.control.trim()), { ...l }, ...rows.filter(r => !r.hazard.trim() && !r.control.trim())])}>{on ? '✓ ' : ''}{l.hazard}</button>
-          })}
-        </div>
-      </div>
-      {rows.map((r, i) => (
-        <div key={i} style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr)) 48px', alignItems: 'end' }}>
-          <Field label={r.src ? 'Hazard (suggested)' : 'Hazard (typed by hand)'} value={r.hazard} onChange={v => upd(i, { hazard: v })} />
-          <div><Field label="Control" area={!!r.src} value={r.control} onChange={v => upd(i, { control: v })} />
-            {r.src && <p className="muted small">Suggested from ETA golden rules {r.src}. Edit it to suit.</p>}</div>
-          <button type="button" className="btn" aria-label={`Remove ${r.hazard || `row ${i + 1}`}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button>
-        </div>
-      ))}
+    <div style={{ display: 'grid', gap: 12 }}>
+      <p className="small muted" style={{ margin: 0 }}>Pick each hazard from the list to add ETA's suggested control, then check it fits today's task. Pick Other to type one by hand.</p>
+      {rows.map((r, i) => {
+        const val = r.src ? r.hazard : (r.own || r.hazard ? OWN : '')
+        const taken = new Set(rows.filter((x, j) => j !== i && x.src).map(x => x.hazard))
+        return (
+          <div key={i} className="hz-row">
+            <div className="hz-top">
+              <label className="small" style={{ display: 'block', flex: 1, minWidth: 0 }}>Hazard {i + 1}
+                <select className="field" value={val} onChange={e => pick(i, e.target.value)}>
+                  <option value="">Choose a hazard…</option>
+                  <optgroup label="Common scaffold hazards">
+                    {LIBRARY.filter(l => !taken.has(l.hazard)).map(l => <option key={l.hazard} value={l.hazard}>{l.hazard}</option>)}
+                  </optgroup>
+                  <option value={OWN}>Other, I will type it</option>
+                </select></label>
+              <button type="button" className="btn hz-x" aria-label={`Remove hazard ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button>
+            </div>
+            {val === OWN && <Field label="Describe the hazard (typed by hand)" value={r.hazard} onChange={v => upd(i, { hazard: v })} />}
+            {val && <div><Field label="Control" area value={r.control} onChange={v => upd(i, { control: v })} />
+              {r.src && <p className="muted small" style={{ margin: '4px 0 0' }}>Suggested from ETA golden rules {r.src}. Edit it to suit.</p>}</div>}
+          </div>
+        )
+      })}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" className="btn" onClick={() => setRows([...rows, { hazard: '', control: '' }])}>＋ Add a hazard by hand</button>
+        <button type="button" className="btn" onClick={() => setRows([...rows, { hazard: '', control: '' }])}>＋ Add another hazard</button>
         <span className={`status ${n >= MIN_BY_HAND ? 't-ok' : 't-warn'}`}><span aria-hidden="true">{n >= MIN_BY_HAND ? '✓' : '!'}</span>{Math.min(n, MIN_BY_HAND)} of {MIN_BY_HAND} typed by hand</span>
       </div>
     </div>

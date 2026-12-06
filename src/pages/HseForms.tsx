@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { OneByOne, useIsPhone } from '../components/OneByOne'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { go } from '../lib/route'
@@ -58,7 +59,11 @@ async function saveOrQueue(meId: string, kind: string, files: File[], row: Recor
   } catch (e) { if (netFail(e)) return queue(); throw e }
 }
 
-function Shell({ title, sub, step, steps, children, footer, draft }: { title: string; sub: string; step?: number; steps?: string[]; children: React.ReactNode; footer: React.ReactNode; draft?: Draft }) {
+function Shell({ title, sub, step, steps, children, footer, draft, onBack }: { title: string; sub: string; step?: number; steps?: string[]; children: React.ReactNode; footer: React.ReactNode; draft?: Draft; onBack?: () => void }) {
+  const phone = useIsPhone()
+  // Going back a form step on a phone lands on that step's last question
+  const prev = useRef(step ?? 0); const back = (step ?? 0) < prev.current
+  useEffect(() => { prev.current = step ?? 0 }, [step])
   return (
     <main style={{ maxWidth: 820, margin: '0 auto' }}>
       <a href="#/hse" className="muted small">← HSE</a>
@@ -70,8 +75,12 @@ function Shell({ title, sub, step, steps, children, footer, draft }: { title: st
         <p className="small muted" style={{ margin: '6px 0 0' }}>Step {step + 1} of {steps.length} · {steps[step]}</p>
       </>}
       {draft && <div style={{ marginTop: 10 }}><DraftBar d={draft} /></div>}
-      <div className="card" style={{ marginTop: 12 }}>{children}</div>
-      <div style={{ position: 'sticky', bottom: 'var(--bottom-bar, 0px)', padding: '12px 0', background: 'var(--bg)', display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>{footer}</div>
+      {phone
+        ? <OneByOne footer={footer} resetKey={step} startAtEnd={back} onBack={onBack ?? (() => go('hse'))} backLabel={onBack && step ? 'Back' : 'Cancel'} label={steps && step != null ? steps[step] : undefined}>{children}</OneByOne>
+        : <>
+          <div className="card" style={{ marginTop: 12 }}>{children}</div>
+          <div style={{ position: 'sticky', bottom: 'var(--bottom-bar, 0px)', padding: '12px 0', background: 'var(--bg)', display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>{footer}</div>
+        </>}
     </main>
   )
 }
@@ -146,7 +155,7 @@ export function HazardForm({ me }: { me: Me }) {
   }
 
   return (
-    <Shell draft={draft} title="Hazard observation" sub="Safety · site" step={step} steps={steps} footer={<>
+    <Shell draft={draft} title="Hazard observation" sub="Safety · site" step={step} steps={steps} onBack={() => (step ? setStep(step - 1) : go('hse'))} footer={<>
       <Missing list={need[step]} err={err} />
       <button className="btn" onClick={() => (step ? setStep(step - 1) : go('hse'))}>Back</button>
       {step < 4 ? <button className="btn primary" disabled={need[step].length > 0} onClick={() => setStep(step + 1)}>Next</button>
