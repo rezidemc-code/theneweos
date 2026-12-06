@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { go } from '../lib/route'
 import { Choice, Field, FilePicker, Multi, PhotoPicker, Rows, Section, nowLocal, uploadHseFiles, uploadHsePhotos } from '../components/HseKit'
+import { DraftBar, useDraft, type Draft } from '../components/Draft'
 import { HazardControls, MIN_BY_HAND, byHand, type HazardRow } from '../components/HazardControls'
 
 interface Me { id: string; name: string }
@@ -37,7 +38,7 @@ async function save(row: Record<string, unknown>, actions: Act[], event: { tone:
   return r.data.ref as string
 }
 
-function Shell({ title, sub, step, steps, children, footer }: { title: string; sub: string; step?: number; steps?: string[]; children: React.ReactNode; footer: React.ReactNode }) {
+function Shell({ title, sub, step, steps, children, footer, draft }: { title: string; sub: string; step?: number; steps?: string[]; children: React.ReactNode; footer: React.ReactNode; draft?: Draft }) {
   return (
     <main style={{ maxWidth: 820, margin: '0 auto' }}>
       <a href="#/hse" className="muted small">← HSE</a>
@@ -48,15 +49,19 @@ function Shell({ title, sub, step, steps, children, footer }: { title: string; s
         </div>
         <p className="small muted" style={{ margin: '6px 0 0' }}>Step {step + 1} of {steps.length} · {steps[step]}</p>
       </>}
+      {draft && <div style={{ marginTop: 10 }}><DraftBar d={draft} /></div>}
       <div className="card" style={{ marginTop: 12 }}>{children}</div>
-      <div style={{ position: 'sticky', bottom: 0, padding: '12px 0', background: 'var(--bg)', display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>{footer}</div>
+      <div style={{ position: 'sticky', bottom: 'var(--bottom-bar, 0px)', padding: '12px 0', background: 'var(--bg)', display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>{footer}</div>
     </main>
   )
 }
 
 function Missing({ list, err }: { list: string[]; err: string | null }) {
+  // HSE forms are not queued: they carry signatures and notices that must go now. The draft stays on the phone.
+  const off = !navigator.onLine
   return <>
-    {err && <span className="small t-bad" role="alert">✕ {err}</span>}
+    {off && <span className="small t-warn" role="status">⚠ No signal. Your answers are saved on this phone; press submit once signal returns.</span>}
+    {err && <span className="small t-bad" role="alert">✕ {off ? 'Not sent: no signal. Nothing is lost, it is saved on this phone.' : err}</span>}
     {!err && list.length > 0 && <span className="small muted">Still needed: {list.join(', ')}.</span>}
   </>
 }
@@ -83,6 +88,7 @@ export function HazardForm({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+  const draft = useDraft('hse:hazard', me.id, { step, f, eire, other, cell, files, act }, d => { setStep(d.step); setF(d.f); setEire(d.eire); setOther(d.other); setCell(d.cell); setFiles(d.files ?? []); setAct(d.act) })
   const at = useState(() => new Date())[0]
   const score = cell ? (5 - cell[0]) * (cell[1] + 1) : 0
   const band = cell ? riskBand(score) : null
@@ -109,12 +115,13 @@ export function HazardForm({ me }: { me: Me }) {
           risk: cell ? { consequence: CONSEQ[cell[1]], likelihood: LIKELY[cell[0]][1], score, band } : null, job_stopped: f.stopped,
           done_now: f.done, done_detail: f.doneDetail.trim(), best_fix: f.fix, fix_detail: f.fixDetail.trim(), follow_up: f.follow === 'yes', told_supervisor: f.told },
       }, f.follow === 'yes' ? [{ ...act, control: f.fix } as Act] : [], { tone: band === 'Low' ? 'info' : 'warn', title: 'Hazard raised', detail: `${f.loc.trim()}, ${band} risk` })
+      await draft.clear()
       go(`hse/item/${ref}`)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
 
   return (
-    <Shell title="Hazard observation" sub="Safety · site" step={step} steps={steps} footer={<>
+    <Shell draft={draft} title="Hazard observation" sub="Safety · site" step={step} steps={steps} footer={<>
       <Missing list={need[step]} err={err} />
       <button className="btn" onClick={() => (step ? setStep(step - 1) : go('hse'))}>Back</button>
       {step < 4 ? <button className="btn primary" disabled={need[step].length > 0} onClick={() => setStep(step + 1)}>Next</button>
@@ -264,6 +271,7 @@ export function PrestartForm({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+  const draft = useDraft('hse:prestart', me.id, { f, tasks, hazards, hrw, people, files }, d => { setF(d.f); setTasks(d.tasks); setHazards(d.hazards); setHrw(d.hrw); setPeople(d.people); setFiles(d.files ?? []) })
   const signed = people.filter(p => p.signed_at).length
   const wx = useForecast((projects.data ?? []).find(p => p.id === f.project_id)?.sites ?? null, f.date)
   useEffect(() => { if (wx.data) setF(x => ({ ...x, maxT: wx.data!.maxT, gusts: wx.data!.gusts, weatherNote: wx.data!.note })) }, [wx.data])
@@ -280,12 +288,13 @@ export function PrestartForm({ me }: { me: Me }) {
         risk: 'Low', site: f.site.trim() || null, occurred_at: new Date(`${f.date}T${f.start}`).toISOString(), raised_by_name: f.by.trim(), status: 'closed',
         data: { ...f, tasks: tasks.filter(t => t.task.trim()), hazards: hazards.filter(h => h.hazard.trim()), high_risk_work: hrw, people: people.filter(p => p.name.trim()), photos },
       }, [], { tone: 'ok', title: 'Pre-start signed', detail: `${proj?.name ?? ''}, ${signed} signed` })
+      await draft.clear()
       go(`hse/item/${ref}`)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
 
   return (
-    <Shell title="Daily pre-start" sub="Before work starts" footer={<>
+    <Shell draft={draft} title="Daily pre-start" sub="Before work starts" footer={<>
       <Missing list={need} err={err} />
       <button className="btn" onClick={() => go('hse')}>Cancel</button>
       <button className="btn primary" disabled={busy || need.length > 0} onClick={submit}>{busy ? 'Submitting…' : 'Submit pre-start'}</button>
@@ -353,6 +362,7 @@ export function Take5Form({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+  const draft = useDraft('hse:take5', me.id, { f, hazards, files }, d => { setF(d.f); setHazards(d.hazards); setFiles(d.files ?? []) })
   const need = [!f.project_id && 'project', !f.task.trim() && 'the task', hazards.some(h => h.hazard.trim() && !h.control.trim()) && 'a control for every hazard', byHand(hazards) < MIN_BY_HAND && `${MIN_BY_HAND} hazards and controls typed by hand`,
     !f.stop && 'question 1', !f.ppe && 'question 2', !f.permits && 'question 3', !f.safe && 'question 4', f.safe === 'No' && !f.note.trim() && 'what you are doing about it', !f.sign && 'your sign-off'].filter(Boolean) as string[]
   const submit = async () => {
@@ -365,12 +375,13 @@ export function Take5Form({ me }: { me: Me }) {
         site: f.loc.trim() || null, occurred_at: new Date().toISOString(), raised_by_name: me.name, status: ok ? 'closed' : 'new',
         data: { location: f.loc.trim(), task: f.task.trim(), hazards: hazards.filter(h => h.hazard.trim()), stopped_and_looked: f.stop, ppe_right: f.ppe, permits_in_place: f.permits, safe_to_start: f.safe, note: f.note.trim(), photos },
       }, [], { tone: ok ? 'ok' : 'warn', title: ok ? 'Take 5 submitted' : 'Take 5: not safe to start', detail: `${me.name}, ${f.task.trim()}` })
+      await draft.clear()
       go(`hse/item/${ref}`)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
   const YN = ['Yes', 'No'] as const
   return (
-    <Shell title="Take 5" sub="Before each task · fields to confirm against your current Take 5" footer={<>
+    <Shell draft={draft} title="Take 5" sub="Before each task · fields to confirm against your current Take 5" footer={<>
       <Missing list={need} err={err} />
       <button className="btn" onClick={() => go('hse')}>Cancel</button>
       <button className="btn primary" disabled={busy || need.length > 0} onClick={submit}>{busy ? 'Submitting…' : 'Submit Take 5'}</button>
@@ -410,6 +421,7 @@ export function IncidentForm({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+  const draft = useDraft('hse:incident', me.id, { f, people, witnesses, files, statements }, d => { setF(d.f); setPeople(d.people); setWitnesses(d.witnesses); setFiles(d.files ?? []); setStatements(d.statements ?? []) })
   const injury = f.types.includes('Injury')
   const need = [!f.project_id && 'project', !f.loc.trim() && 'location', !f.types.length && 'type', !f.what.trim() && 'what happened', !f.outcome && 'actual outcome', injury && !f.treatment && 'treatment',
     !f.immediate.trim() && 'what was done straight away', !f.notifiable && 'WorkSafe question', !f.sup && 'supervisor told?', f.sup === 'Yes' && !f.supWho.trim() && 'which supervisor',
@@ -426,12 +438,13 @@ export function IncidentForm({ me }: { me: Me }) {
         data: { location: f.loc.trim(), types: f.types, what_happened: f.what.trim(), actual_outcome: f.outcome, injury: f.injury.trim(), treatment: f.treatment, immediate_actions: f.immediate.trim(), worksafe_notifiable: f.notifiable,
           supervisor_told: f.sup, supervisor_who: f.supWho.trim(), client_told: f.client, client_who: f.clientWho.trim(), people, witnesses, witness_statements, photos },
       }, [], { tone: 'bad', title: 'Incident reported', detail: `${f.types.join(', ')}, ${f.loc.trim()}` })
+      await draft.clear()
       go(`hse/item/${ref}`)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
   const YN = ['Yes', 'No'] as const
   return (
-    <Shell title="Incident report" sub="Incident, near miss or injury" footer={<>
+    <Shell draft={draft} title="Incident report" sub="Incident, near miss or injury" footer={<>
       <Missing list={need} err={err} />
       <button className="btn" onClick={() => go('hse')}>Cancel</button>
       <button className="btn primary" disabled={busy || need.length > 0} onClick={submit}>{busy ? 'Submitting…' : 'Submit report'}</button>
@@ -490,6 +503,7 @@ export function InvestigationForm({ me, incidentRef }: { me: Me; incidentRef?: s
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+  const draft = useDraft(`hse:investigation:${incidentRef ?? 'new'}`, me.id, { inc, timeline, f: { ...f, sign: false }, acts, files }, d => { setInc(d.inc); setTimeline(d.timeline); setF({ ...d.f, sign: false }); setActs(d.acts); setFiles(d.files ?? []) })
   const need = [!incident && 'the incident', !timeline.some(t => t.what.trim()) && 'a timeline', !f.root.trim() && 'the root cause', !acts.some(a => a.action.trim()) && 'a corrective action', !f.sign && 'your sign-off'].filter(Boolean) as string[]
   const submit = async () => {
     if (!incident) return
@@ -502,11 +516,12 @@ export function InvestigationForm({ me, incidentRef }: { me: Me; incidentRef?: s
         data: { incident_ref: incident.ref, timeline: timeline.filter(t => t.what.trim()), contributing_factors: f.factors, root_cause: f.root.trim(), team: f.team.trim(), photos },
       }, acts.map(a => ({ action: a.action, owner: a.owner, due: a.due, control: a.control || undefined } as Act)), { tone: 'info', title: 'Investigation lodged', detail: incident.ref })
       await supabase.from('safety_items').update({ status: 'investigation' }).eq('id', incident.id).neq('status', 'closed')
+      await draft.clear()
       go(`hse/item/${ref}`)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
   return (
-    <Shell title="Incident investigation" sub="Timeline, root cause, corrective actions and close-out" footer={<>
+    <Shell draft={draft} title="Incident investigation" sub="Timeline, root cause, corrective actions and close-out" footer={<>
       <Missing list={need} err={err} />
       <button className="btn" onClick={() => go('hse')}>Cancel</button>
       <button className="btn primary" disabled={busy || need.length > 0} onClick={submit}>{busy ? 'Submitting…' : 'Lodge investigation'}</button>

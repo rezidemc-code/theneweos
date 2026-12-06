@@ -6,7 +6,7 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_znG
 
 export const supabase = createClient(url, key)
 
-export type Role = 'admin' | 'management' | 'contract_admin' | 'supervisor' | 'yard'
+export type Role = 'admin' | 'management' | 'contract_admin' | 'supervisor' | 'yard' | 'client'
 export type TagStatus =
   | 'planned' | 'design_required' | 'erecting' | 'awaiting_handover' | 'in_service'
   | 'modified' | 'hold' | 'reinspection_required' | 'dismantling' | 'dismantled'

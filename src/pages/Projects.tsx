@@ -10,6 +10,7 @@ import { ProjectHse } from '../components/ProjectHse'
 import { Commercial } from '../components/Commercial'
 import { AllocateTag } from '../components/Handover'
 import { canAct } from '../components/TagActions'
+import { SitePlan } from '../components/SitePlan'
 
 const STATUSES = ['lead', 'quoted', 'awarded', 'mobilising', 'active', 'on_hold', 'demobilising', 'complete', 'lost']
 const canAdd = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin' || r === 'supervisor'
@@ -18,7 +19,7 @@ const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r ==
 export function Projects({ role }: { role: Role | null }) {
   const [tick, setTick] = useState(0)
   const [adding, setAdding] = useState(location.hash.includes('new'))
-  const q = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'), [tick])
+  const q = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'), [tick], 'projects')
   return (
     <main>
       <div className="head">
@@ -49,8 +50,8 @@ export function Projects({ role }: { role: Role | null }) {
 export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | null; me: { id: string; name: string } }) {
   const [tick, setTick] = useState(0)
   const [allocating, setAllocating] = useState(false)
-  const p = useQuery<Project & { scope_of_works?: string | null; scope_updated_at?: string | null; scope_updated_by_name?: string | null }>(() => supabase.from('projects').select('*, clients(id,name), client_divisions(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo, tick])
-  const tags = useQuery<Tag[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id, tick])
+  const p = useQuery<Project & { scope_of_works?: string | null; scope_updated_at?: string | null; scope_updated_by_name?: string | null }>(() => supabase.from('projects').select('*, clients(id,name), client_divisions(name), sites(name,town,region)').eq('job_no', jobNo).single(), [jobNo, tick], `project:${jobNo}`)
+  const tags = useQuery<Tag[]>(() => p.data ? supabase.from('scaffold_tags').select('*').eq('project_id', p.data.id).order('tag_no') : Promise.resolve({ data: [], error: null }), [p.data?.id, tick], `project-tags:${jobNo}`)
   const gates = useQuery<{ id: string; stage: string; label: string; done: boolean }[]>(() => p.data ? supabase.from('project_gates').select('id,stage,label,done').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
   const contacts = useQuery<{ name: string; role: string; phone: string | null }[]>(() => p.data ? supabase.from('project_contacts').select('name,role,phone').eq('project_id', p.data.id) : Promise.resolve({ data: [], error: null }), [p.data?.id])
 
@@ -77,6 +78,7 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
       <div style={{ marginTop: 16 }}><ProjectQuotes project={pr} role={role} /></div>
       <div style={{ marginTop: 16 }}><Commercial project={pr} role={role} onChanged={() => setTick(t => t + 1)} /></div>
       <div style={{ marginTop: 16 }}><WorkRecords project={pr} role={role} me={me} /></div>
+      <div style={{ marginTop: 16 }}><SitePlan project={pr as typeof pr & { site_plan_path?: string | null }} tags={tags.data ?? []} role={role} onChange={() => setTick(t => t + 1)} /></div>
       <div style={{ marginTop: 16 }}><ProjectHse project={pr} role={role} me={me} /></div>
       <div style={{ marginTop: 16 }}><MaterialOnSite project={{ ...pr, client_id: pr.clients?.id ?? (pr as unknown as { client_id: string }).client_id }} role={role} /></div>
       <div className="grid g2" style={{ marginTop: 16 }}>
@@ -86,6 +88,7 @@ export function ProjectPage({ jobNo, role, me }: { jobNo: string; role: Role | n
             <div className="chips">
               {canAct(role) && <button className="btn primary" onClick={() => setAllocating(a => !a)}>{allocating ? 'Cancel' : '+ Allocate tag'}</button>}
               <a className="btn" href={`#/handover/${pr.job_no}`} style={{ display: 'inline-flex', alignItems: 'center' }}>Handover pack</a>
+              <a className="btn" href={`#/labels/${encodeURIComponent(pr.job_no)}`} style={{ display: 'inline-flex', alignItems: 'center' }}>QR labels</a>
             </div>
           </div>
           {allocating && <div style={{ padding: '0 18px' }}><AllocateTag project={pr} existing={(tags.data ?? []).map(t => t.tag_no)} me={me} onDone={() => { setAllocating(false); setTick(t => t + 1) }} /></div>}

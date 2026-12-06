@@ -7,10 +7,10 @@ import { go } from '../lib/route'
 const TONE_COLOR = { ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)', info: 'var(--muted)' } as const
 
 export function Home() {
-  const projects = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'))
-  const tags = useQuery<Tag[]>(() => supabase.from('scaffold_tags').select('*'))
-  const insp = useQuery<{ inspected_at: string; result: string }[]>(() => supabase.from('inspections').select('inspected_at,result'))
-  const safety = useQuery<{ status: string; kind: string; risk: string | null }[]>(() => supabase.from('safety_items').select('status,kind,risk'))
+  const projects = useQuery<Project[]>(() => supabase.from('projects').select('*, clients(name), sites(name,town,region)').order('job_no'), [], 'home:projects')
+  const tags = useQuery<Tag[]>(() => supabase.from('scaffold_tags').select('*'), [], 'home:tags')
+  const insp = useQuery<{ inspected_at: string; result: string }[]>(() => supabase.from('inspections').select('inspected_at,result'), [], 'home:insp')
+  const safety = useQuery<{ status: string; kind: string; risk: string | null }[]>(() => supabase.from('safety_items').select('status,kind,risk'), [], 'home:safety')
 
   if (projects.error) return <main><div className="card">Could not load data: {projects.error}</div></main>
   const t = tags.data ?? []

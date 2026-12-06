@@ -117,7 +117,7 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
             ['Revised contract', money(revised)], [`Earned (${project.built_pct}% built)`, money(earned)], ['Quoted margin on sell', `${margin.toFixed(1)}%`], ['Forecast margin', pct(forecastMargin)]] as [string, string][]).map(([l, v]) =>
             <div key={l} style={{ background: 'var(--card2)', borderRadius: 12, padding: 12 }}><p className="muted small">{l}</p><div className="num" style={{ font: '700 20px Jost, sans-serif' }}>{v}</div></div>)}
         </div>
-        {budget && <div style={{ overflowX: 'auto', marginTop: 12 }}><table className="small">
+        {budget && <div style={{ overflowX: 'auto', marginTop: 12 }}><table className="small keep-table">
           <thead><tr><th>Cost</th><th style={{ textAlign: 'right' }}>Budget</th><th style={{ textAlign: 'right' }}>Actual to date</th><th style={{ textAlign: 'right' }}>Used</th></tr></thead>
           <tbody>
             <Row l="Labour" b={budget.labour} a={labourActual} note={`${hours.toFixed(1)} h booked${budgetMh ? ` of ${budgetMh.toFixed(1)} MH quoted` : ''}${crewCost != null ? ` at ${money(crewCost)}/h crew cost` : ', crew cost not set'}`} />

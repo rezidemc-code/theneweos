@@ -1,5 +1,5 @@
+import { extOf, uploadAll } from '../lib/photo'
 import { useRef } from 'react'
-import { supabase } from '../lib/supabase'
 
 // Small building blocks shared by the HSE forms.
 
@@ -67,16 +67,8 @@ export function PhotoPicker({ files, setFiles }: { files: File[]; setFiles: (f: 
 }
 
 export async function uploadHsePhotos(kind: string, files: File[]) {
-  const paths: string[] = []
   const stamp = Date.now()
-  for (const f of files) {
-    const ext = (f.name.split('.').pop() || 'jpg').replace(/[^\w]/g, '')
-    const path = `hse/${kind}/${stamp}-${paths.length}.${ext}`
-    const r = await supabase.storage.from('project-files').upload(path, f, { contentType: f.type || 'image/jpeg' })
-    if (r.error) throw new Error(`Photo upload failed: ${r.error.message}`)
-    paths.push(path)
-  }
-  return paths
+  return uploadAll(files, (f, i) => `hse/${kind}/${stamp}-${i}.${extOf(f)}`, { photos: true })
 }
 
 // Rows of free text, e.g. tasks or hazards with controls
@@ -115,14 +107,7 @@ export function FilePicker({ files, setFiles, label, accept }: { files: File[]; 
 }
 
 export async function uploadHseFiles(folder: string, files: File[]) {
-  const out: { name: string; path: string }[] = []
   const stamp = Date.now()
-  for (const f of files) {
-    const safe = f.name.replace(/[^\w.\- ]+/g, '_')
-    const path = `hse/${folder}/${stamp}-${out.length}-${safe}`
-    const r = await supabase.storage.from('project-files').upload(path, f, { contentType: f.type || undefined })
-    if (r.error) throw new Error(`Upload failed for ${f.name}: ${r.error.message}`)
-    out.push({ name: f.name, path })
-  }
-  return out
+  const paths = await uploadAll(files, (f, i) => `hse/${folder}/${stamp}-${i}-${f.name.replace(/[^\w.\- ]+/g, '_')}`)
+  return files.map((f, i) => ({ name: f.name, path: paths[i] }))
 }
