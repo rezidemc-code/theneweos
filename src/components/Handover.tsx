@@ -162,7 +162,7 @@ export function HandoverPage({ jobNo, tagNo, role, me }: { jobNo: string; tagNo?
   )
 }
 
-function Certificate({ pr, t, insps }: { pr: Proj; t: TagRow; insps: Insp[] }) {
+export function Certificate({ pr, t, insps }: { pr: Proj; t: TagRow; insps: Insp[] }) {
   const lp = insps.filter(i => i.result === 'pass').sort((a, b) => b.inspected_at.localeCompare(a.inspected_at))[0]
   const r = readiness(t, lp)
   const zones = lp?.answers?.zones ? Object.entries(lp.answers.zones) : []

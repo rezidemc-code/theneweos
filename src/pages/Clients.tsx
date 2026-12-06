@@ -160,6 +160,36 @@ export function ClientPage({ id, role, me }: { id: string; role: Role | null; me
           )}
         </div>
       ))}
+      {role === 'admin' && <PortalAccess clientId={id} clientName={c.data.name} />}
     </main>
+  )
+}
+
+// S14: admin gives a client contact a view-only portal login. They sign up first, then appear here.
+function PortalAccess({ clientId, clientName }: { clientId: string; clientName: string }) {
+  const [tick, setTick] = useState(0)
+  const [msg, setMsg] = useState<string | null>(null)
+  const users = useQuery<{ id: string; email: string; full_name: string | null; role: string | null; client_id: string | null }[]>(
+    () => supabase.from('profiles').select('id,email,full_name,role,client_id').or(`role.is.null,client_id.eq.${clientId}`).order('email'), [clientId, tick])
+  const mine = (users.data ?? []).filter(u => u.role === 'client' && u.client_id === clientId)
+  const waiting = (users.data ?? []).filter(u => !u.role)
+  const set = async (id: string, grant: boolean) => {
+    const r = await supabase.from('profiles').update(grant ? { role: 'client', client_id: clientId } : { role: null, client_id: null }).eq('id', id)
+    setMsg(r.error ? `✕ ${r.error.message}` : grant ? '✓ Portal access given.' : 'Portal access removed.'); setTick(t => t + 1)
+  }
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <h2>Client portal logins</h2>
+      <p className="muted small">View only: {clientName}'s jobs, live tags, inspections, handover certificates, quotes to accept and material on site. Never cost or margin. The person signs up at the EOS sign-in page first, then you give them access here.</p>
+      <div className="list small" style={{ marginTop: 8 }}>
+        {mine.map(u => <div key={u.id}><span className="t-ok">✓</span><b>{u.full_name ?? u.email}</b><span className="muted">{u.email}</span><button className="btn" style={{ marginLeft: 'auto' }} onClick={() => set(u.id, false)}>Remove access</button></div>)}
+        {!mine.length && <div className="muted">No portal logins yet.</div>}
+      </div>
+      {waiting.length > 0 && <>
+        <p className="small" style={{ marginTop: 12 }}><b>Signed up, waiting for a role</b></p>
+        <div className="list small">{waiting.map(u => <div key={u.id}><b>{u.full_name ?? u.email}</b><span className="muted">{u.email}</span><button className="btn" style={{ marginLeft: 'auto' }} onClick={() => set(u.id, true)}>Give portal access</button></div>)}</div>
+      </>}
+      {msg && <p className="small" role="status" style={{ marginTop: 8 }}>{msg}</p>}
+    </div>
   )
 }

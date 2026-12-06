@@ -23,6 +23,7 @@ const YardPage = pick(() => import('./pages/Yard'), 'YardPage')
 const HandoverPage = pick(() => import('./components/Handover'), 'HandoverPage')
 const AcceptQuote = pick(() => import('./pages/AcceptQuote'), 'AcceptQuote')
 const TagLabels = pick(() => import('./components/Qr'), 'TagLabels')
+const ClientPortal = pick(() => import('./pages/Portal'), 'ClientPortal')
 const Wait = () => <div className="center muted">Loading…</div>
 
 // Label every table cell with its column header, so tables can stack into cards on phones
@@ -70,6 +71,7 @@ export default function App() {
   if (profileError) return <div className="center"><div className="card auth"><h2>Could not load your account</h2><p className="muted small">{profileError}</p><button className="btn" onClick={() => supabase.auth.signOut()}>Sign out</button></div></div>
   if (!profile) return <div className="center muted">Loading your profile…</div>
   if (!profile.role) return <Pending profile={profile} />
+  if (profile.role === 'client') return <Suspense fallback={<Wait />}><ClientPortal profile={profile} cert={page === 'cert' && arg ? decodeURIComponent(arg) : undefined} /></Suspense>
 
   let body
   switch (page) {
