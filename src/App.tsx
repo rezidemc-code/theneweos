@@ -13,7 +13,6 @@ import { Pending, SignIn } from './pages/Other'
 const pick = <K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, name: K) => lazy(() => load().then(m => ({ default: m[name] })))
 const Projects = pick(() => import('./pages/Projects'), 'Projects')
 const ProjectPage = pick(() => import('./pages/Projects'), 'ProjectPage')
-const Tags = pick(() => import('./pages/Tags'), 'Tags')
 const TagPage = pick(() => import('./pages/Tags'), 'TagPage')
 const PublicTag = pick(() => import('./pages/Tags'), 'PublicTag')
 const HsePage = pick(() => import('./pages/Hse'), 'HsePage')
@@ -94,7 +93,7 @@ export default function App() {
     case 'client': body = <ClientPage id={arg ?? ''} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'projects': body = <Projects role={profile.role} />; break
     case 'project': body = <ProjectPage jobNo={decodeURIComponent(arg ?? '')} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
-    case 'tags': body = <Tags />; break
+    case 'tags': body = <HsePage sub="scaffold" arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break // tags live within HSE (AV, 6 Dec 2026)
     case 'tag': body = <TagPage tagNo={decodeURIComponent(arg ?? '')} action={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'hse': body = <HsePage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'quotes': body = <QuotesPage tab={arg} arg={rest[0]} projectId={rest[1]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break

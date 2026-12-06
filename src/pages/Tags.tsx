@@ -68,12 +68,12 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
   const openTask = (tasks.data ?? []).find(x => x.status === 'open')
   const act = ACTIONS.find(a => a[0] === action)?.[0]
   if (t.loading && !t.data) return <main><p className="muted">Loading…</p></main>
-  if (!t.data) return <main><div className="card">Tag {tagNo} not found. <a href="#/tags">Back to tags</a></div></main>
+  if (!t.data) return <main><div className="card">Tag {tagNo} not found. <a href="#/hse/scaffold">Back to the scaffold tag register</a></div></main>
   const tag = t.data
   const publicUrl = publicTagUrl(tag.tag_no)
   return (
     <main>
-      <a href="#/tags" className="muted small">← Tags</a>
+      <a href="#/hse/scaffold" className="muted small">← HSE · Scaffold tags</a>
       <div className="head" style={{ marginTop: 8 }}>
         <div><p className="muted small num">{tag.projects?.job_no} {tag.projects?.name}</p><h1 className="num">{tag.tag_no}</h1></div>
         <TagStatusBadge s={tag.status} />

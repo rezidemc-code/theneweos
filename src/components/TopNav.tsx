@@ -7,8 +7,8 @@ import { ScanButton } from './Qr'
 import { NoticeBell } from './Loop'
 import { SearchButton } from './Search'
 
-const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['tags', 'Tags', '◈'], ['hse', 'HSE', '✚']]
-const TABS = [['home', 'Home'], ['overview', 'Overview'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
+const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['projects', 'Projects', '▦'], ['hse', 'HSE', '✚']]
+const TABS = [['home', 'Home'], ['overview', 'Overview'], ['clients', 'Clients'], ['projects', 'Projects'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
 
 export function TopNav({ page, theme, setTheme, profile }: { page: string; theme: string; setTheme: (t: string) => void; profile: Profile }) {
   const [events, setEvents] = useState<EventRow[]>([])
@@ -25,7 +25,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
   const items = events.length ? events : []
   const [more, setMore] = useState(false)
   useEffect(() => { setMore(false) }, [page])
-  const on = (k: string) => page === k || (k === 'projects' && (page === 'project' || page === 'labels')) || (k === 'clients' && page === 'client') || (k === 'tags' && page === 'tag')
+  const on = (k: string) => page === k || (k === 'projects' && (page === 'project' || page === 'labels')) || (k === 'clients' && page === 'client') || (k === 'hse' && (page === 'tag' || page === 'tags'))
   const tab = ([k, l, i]: [string, string, string]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}><span aria-hidden="true">{i}</span>{l}</a>
   const signOut = async () => {
     // Checks waiting to send are signed work: they stay on the phone and send next time this person signs in

@@ -87,7 +87,7 @@ function HseBoard({ tab, role }: { tab?: string; role: Role | null }) {
       <div className="head" style={{ marginBottom: 10 }}>
         <div className="chips" role="tablist">
           <a role="tab" aria-selected={!showActions && !showTags} className={`chip ${!showActions && !showTags ? 'on' : ''}`} href="#/hse" style={{ display: 'inline-flex', alignItems: 'center' }}>Register</a>
-          <a role="tab" aria-selected={showTags} className={`chip ${showTags ? 'on' : ''}`} href="#/hse/scaffold" style={{ display: 'inline-flex', alignItems: 'center' }}>Scaffold tag register</a>
+          <a role="tab" aria-selected={showTags} className={`chip ${showTags ? 'on' : ''}`} href="#/hse/scaffold" style={{ display: 'inline-flex', alignItems: 'center' }}>Scaffold tags</a>
           <a role="tab" aria-selected={showActions} className={`chip ${showActions ? 'on' : ''}`} href="#/hse/actions" style={{ display: 'inline-flex', alignItems: 'center' }}>Corrective actions{overdue.length ? ` · ${overdue.length} overdue` : ''}</a>
         </div>
         {!showActions && !showTags && <div className="chips">
