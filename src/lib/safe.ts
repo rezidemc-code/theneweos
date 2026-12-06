@@ -6,17 +6,27 @@ import { supabase } from './supabase'
 let actor: { id: string; name: string } | null = null
 export const setActor = (a: { id: string; name: string } | null) => { actor = a }
 
-export type Removable = 'work_records' | 'project_documents' | 'planner_assignments' | 'rate_card_items' | 'division_contacts' | 'client_divisions' | 'division_feedback'
+export type Removable = 'work_records' | 'project_documents' | 'planner_assignments' | 'rate_card_items' | 'division_contacts' | 'client_divisions' | 'division_feedback' | 'project_costs'
 export const REMOVABLE: Record<Removable, string> = {
   work_records: 'Work record', project_documents: 'Project document', planner_assignments: 'Planner entry', rate_card_items: 'Rates card line',
-  division_contacts: 'Division contact', client_divisions: 'Client division', division_feedback: 'Division feedback',
+  division_contacts: 'Division contact', client_divisions: 'Client division', division_feedback: 'Division feedback', project_costs: 'Project cost',
 }
 
-export async function removeRow(table: Removable, id: string, extra: Record<string, unknown> = {}) {
-  return supabase.from(table).update({ deleted_at: new Date().toISOString(), deleted_by: actor?.id ?? null, deleted_by_name: actor?.name ?? null, ...extra }).eq('id', id)
+type Result = { error: { message: string; code?: string } | null }
+// An update the database rules block changes no rows and reports no error, so the app would say "done" when nothing happened.
+// Found while testing Remove and Restore (6 Dec 2026). These check a row really changed.
+const NOT_DONE = { message: 'Nothing changed. You may not have permission for this, or the record no longer exists. Reload and check.', code: 'not_changed' }
+async function changed(q: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>): Promise<Result> {
+  const r = await q
+  if (r.error) return { error: r.error }
+  return { error: Array.isArray(r.data) && r.data.length ? null : NOT_DONE }
 }
-export async function restoreRow(table: Removable, id: string) {
-  return supabase.from(table).update({ deleted_at: null, deleted_by: null, deleted_by_name: null }).eq('id', id)
+
+export async function removeRow(table: Removable, id: string, extra: Record<string, unknown> = {}): Promise<Result> {
+  return changed(supabase.from(table).update({ deleted_at: new Date().toISOString(), deleted_by: actor?.id ?? null, deleted_by_name: actor?.name ?? null, ...extra }).eq('id', id).select('id'))
+}
+export async function restoreRow(table: Removable, id: string): Promise<Result> {
+  return changed(supabase.from(table).update({ deleted_at: null, deleted_by: null, deleted_by_name: null }).eq('id', id).select('id'))
 }
 
 export class ClashError extends Error {

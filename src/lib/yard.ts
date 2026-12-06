@@ -1,5 +1,6 @@
 const zipLib = async () => (await import('jszip')).default
 import { supabase } from './supabase'
+import type { MassMove } from './claims'
 
 // Yard logic. Stock codes, unit kg, ticket cells and truck load sizes come from the ETA estimating plugin
 // (eta-ringlock-stock.json, EIRE-Picking-Slip-template.xlsm, rates.json transport_calculator).
@@ -103,6 +104,23 @@ export function onSite(projectId: string, reqs: Request[], projectClient: string
     }
   }
   for (const [c, m] of out) { for (const [k, v] of m) if (v === 0) m.delete(k); if (!m.size) out.delete(c) }
+  return out
+}
+
+const perthDay = (s: string) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Australia/Perth' })
+
+/** Tonnes on and off this project by date, from delivered orders, returns and transfers (same rules as material on site). */
+export function massMoves(projectId: string, reqs: Request[], mass: Map<string, number>): MassMove[] {
+  const out: MassMove[] = []
+  for (const r of reqs) {
+    if (r.status !== 'delivered' || !r.delivered_at) continue
+    const on = perthDay(r.delivered_at)
+    const kg = (f: (l: NonNullable<Request['material_request_lines']>[number]) => number) => (r.material_request_lines ?? []).reduce((a, l) => a + f(l) * (mass.get(l.item_code) ?? 0), 0)
+    if (r.kind === 'order' && r.project_id === projectId) out.push({ on, kg: kg(qtyOut) })
+    if (r.kind === 'return' && r.project_id === projectId) out.push({ on, kg: -kg(qtyBack) })
+    if (r.kind === 'transfer' && r.project_id === projectId) out.push({ on, kg: -kg(qtyOut) })
+    if (r.kind === 'transfer' && r.to_project_id === projectId) out.push({ on, kg: kg(qtyOut) })
+  }
   return out
 }
 

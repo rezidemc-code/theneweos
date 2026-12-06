@@ -1,3 +1,4 @@
+import { weather } from '../lib/weather'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
@@ -250,8 +251,8 @@ const inBox = (s: Site, b: [number, number, number, number]) => s.lat != null &&
 function usePerthWeather() {
   const [w, setW] = useState<{ t: number; wind: number } | null>(null)
   useEffect(() => {
-    fetch('https://api.open-meteo.com/v1/forecast?latitude=-31.95&longitude=115.86&current=temperature_2m,wind_speed_10m&timezone=Australia%2FPerth')
-      .then(r => r.json()).then(j => j?.current && setW({ t: Math.round(j.current.temperature_2m), wind: Math.round(j.current.wind_speed_10m) })).catch(() => setW(null))
+    weather<{ current?: { temperature_2m: number; wind_speed_10m: number } }>('current', -31.95, 115.86)
+      .then(r => r.data?.current && setW({ t: Math.round(r.data.current.temperature_2m), wind: Math.round(r.data.current.wind_speed_10m) })).catch(() => setW(null))
   }, [])
   return w
 }

@@ -12,7 +12,7 @@ const TABLE_LABEL: Record<string, string> = {
   ...REMOVABLE, profiles: 'User', crew: 'Crew member', clients: 'Client', sites: 'Site', projects: 'Project', project_contacts: 'Project contact', project_gates: 'Project gate',
   scaffold_tags: 'Scaffold tag', tag_checklists: 'Tag checklist', tag_tasks: 'Tag task', tag_material_lines: 'Tag material line', inspections: 'Inspection', safety_items: 'HSE record',
   corrective_actions: 'Corrective action', quotes: 'Quote', quote_items: 'Quote item', quote_links: 'Quote link', rate_cards: 'Rates card', labour_costs: 'Labour cost',
-  stock_items: 'Stock item', material_requests: 'Material request', material_request_lines: 'Material line', dispatch_loads: 'Truck load',
+  stock_items: 'Stock item', material_requests: 'Material request', material_request_lines: 'Material line', dispatch_loads: 'Truck load', claims: 'Claim',
 }
 const ACTION: Record<Audit['action'], [string, string, string]> = { insert: ['Added', 't-ok', '+'], update: ['Changed', 't-info', '✎'], delete: ['Deleted', 't-bad', '✕'] }
 const SKIP = new Set(['updated_at', 'updated_by', 'updated_by_name', 'doc'])

@@ -138,7 +138,10 @@ export function NoticeBell({ userId }: { userId: string }) {
 }
 
 // S13: push on this device. Opt in, quiet hours, morning digest.
-const VAPID_PUBLIC = 'BId6pYVXnybnyPUcE3u5t3yBgf6OMhHiDcGzX48_y6OI0gwFTbh9TsEnqKbhjorHxRMOW-axa5e6PGcy_nHLE_Y'
+// The public key is read from the database (made server side on 6 Dec 2026), so new keys never need an app rebuild.
+const VAPID_FALLBACK = 'BJTDi-6DGPF7UQl1Www6aq3lbOGAjXFW3VxMZ5Ln_Kjc6BVkS6-J6_zybrxTsgzu8n517f9RDqykPz_1XAH9asQ'
+const vapidPublic = async () => { const r = await supabase.rpc('push_public_key'); return (r.data as string | null) || VAPID_FALLBACK }
+const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) => !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i])
 const b64 = (s: string) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)) }
 type PushRow = { id: string; endpoint: string; quiet_from: number | null; quiet_to: number | null; digest: boolean }
 
@@ -164,7 +167,11 @@ export function PushToggle() {
     try {
       if (await Notification.requestPermission() !== 'granted') { setState('blocked'); return }
       const reg = await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID_PUBLIC) })
+      const key = b64(await vapidPublic())
+      // A device signed up under the old key has to drop that sign-up before it can take the new one
+      const old = await reg.pushManager.getSubscription()
+      if (old && !sameKey(old.options.applicationServerKey, key)) await old.unsubscribe()
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
       const j = sub.toJSON()
       const r = await supabase.from('push_subscriptions').upsert({ endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth, device: navigator.userAgent.slice(0, 120) }, { onConflict: 'endpoint' }).select('id,endpoint,quiet_from,quiet_to,digest').single()
       if (r.error) throw new Error(r.error.message)

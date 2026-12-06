@@ -1,6 +1,8 @@
 [build]
   command = "npm run build"
   publish = "dist"
+  # Skip builds that would not change the app (saves build minutes, see netlify-ignore.sh)
+  ignore = "bash ./netlify-ignore.sh"
 
 # The service worker and manifest must never be cached long, or phones keep an old EOS
 [[headers]]

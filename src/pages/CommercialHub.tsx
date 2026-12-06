@@ -7,6 +7,7 @@ import { money } from '../lib/format'
 import { csv, save, xlsx } from '../lib/yard'
 import { marginOnSell, sellFrom, OVERHEAD_PCT } from '../lib/quoteCalc'
 import { Bars, HBars, Kpi, Line, k$ } from '../components/BizCharts'
+import { ledger, type Claim } from '../lib/claims'
 
 interface Q { id: string; quote_no: string; client_id: string | null; project_id: string | null; title: string; status: string; total: number | null; sent_on: string | null; created_at: string; kind: string; is_variation: boolean; created_by_name: string | null; clients?: { name: string } | null }
 interface P { id: string; job_no: string; name: string; client_id: string; status: string; contract_value: number | null; approved_variations: number | null; built_pct: number | null; division: string | null; clients?: { name: string } | null; sites?: { id: string; name: string; town: string | null } | null }
@@ -38,6 +39,7 @@ function MoneyBags() {
   const quotes = useQuery<Q[]>(() => supabase.from('quotes').select('id,quote_no,client_id,project_id,title,status,total,sent_on,created_at,kind,is_variation,created_by_name,clients(name)').order('created_at'))
   const projects = useQuery<P[]>(() => supabase.from('projects').select('id,job_no,name,client_id,status,contract_value,approved_variations,built_pct,division,clients(name)').order('job_no'))
   const work = useQuery<W[]>(() => supabase.from('work_records').select('id,project_id,kind,hours,value,priced,worked_on').is('deleted_at', null).gte('worked_on', new Date(Date.now() - 120 * 864e5).toLocaleDateString('en-CA')))
+  const claims = useQuery<Claim[]>(() => supabase.from('claims').select('id,status,amount,approved_amount,paid_amount,due_date,deleted_at,lines').is('deleted_at', null))
   const [cost, setCost] = useState<number | null>(null)
   const [profit, setProfit] = useState(18)
   const [sell, setSell] = useState<number | null>(null)
@@ -82,6 +84,11 @@ function MoneyBags() {
       <Kpi v={String(m.unpriced.length)} l="Work records to price (variation or unsure)" tone={m.unpriced.length ? 't-warn' : ''} icon={m.unpriced.length ? '!' : ''} />
       <Kpi v={`${Math.round(m.hours30).toLocaleString('en-AU')} h`} l="Hours on work records, last 30 days" />
       <Kpi v={String(m.aged.length)} l="Quotes over 14 days with no answer" tone={m.aged.length ? 't-warn' : ''} icon={m.aged.length ? '!' : ''} />
+      {claims.data && (() => { const l = ledger(claims.data, new Date().toLocaleDateString('en-CA')); return <>
+        <Kpi v={k$(l.claimed)} l={`Claimed, all jobs${l.drafts ? ` · ${k$(l.drafts)} in drafts` : ''}`} />
+        <Kpi v={k$(l.owed)} l="Invoiced, not yet paid" />
+        <Kpi v={k$(l.overdue)} l={`Overdue invoices · ${l.overdueN}`} tone={l.overdueN ? 't-bad' : ''} icon={l.overdueN ? '!' : ''} />
+      </> })()}
     </div>
     <div className="mb-grid">
       <div className="card"><h2>Won and lost by month</h2><Bars data={m.byMonth} two={['Won', 'Lost']} /></div>

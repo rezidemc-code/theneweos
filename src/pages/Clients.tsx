@@ -93,7 +93,7 @@ export function ClientPage({ id, role, me }: { id: string; role: Role | null; me
 
   const addDivision = async (n: string) => {
     const name = n.trim(); if (!name) return
-    let { error } = await supabase.from('client_divisions').insert({ client_id: id, name })
+    let error: { message: string; code?: string } | null = (await supabase.from('client_divisions').insert({ client_id: id, name })).error
     if (error?.code === '23505') {
       // Same name was removed before: bring that one back, with its contacts and history
       const old = await supabase.from('client_divisions').select('id').eq('client_id', id).eq('name', name).not('deleted_at', 'is', null).maybeSingle()

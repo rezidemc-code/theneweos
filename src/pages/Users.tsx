@@ -103,6 +103,31 @@ export function UsersPage({ me }: { me: Profile }) {
           <span><b>{u.full_name ?? u.email}</b> <span className="muted small">removed {new Date(u.removed_at!).toLocaleDateString('en-AU')}</span></span>
           <button className="btn" disabled={busy} onClick={() => removeUser(u, 'restore')}>Restore</button></div>)}</div>
       </div>}
+      <WeatherKey />
     </div>
   )
+}
+
+// Weather feed key (AV chose Open-Meteo's paid Standard plan, 6 Dec 2026). The key goes to the server and is never shown again.
+function WeatherKey() {
+  const [tick, setTick] = useState(0)
+  const ready = useQuery<boolean>(() => supabase.rpc('weather_ready'), [tick])
+  const [key, setKey] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const save = async (v: string) => {
+    const r = await supabase.rpc('set_weather_key', { p_key: v })
+    setMsg(r.error ? `✕ ${r.error.message}` : v ? '✓ Saved. Pre-start forecasts and the Overview weather now use the paid feed.' : '✓ Key removed. Weather is typed by hand until a new key is added.')
+    setKey(''); setTick(t => t + 1)
+  }
+  return <div className="card" style={{ marginTop: 16 }}>
+    <h2>Weather feed</h2>
+    <p className="muted small">Open-Meteo commercial plan. Buy the Standard plan at open-meteo.com, then paste the API key here. It is stored on the server and cannot be read back.</p>
+    <p className="small" style={{ marginTop: 6 }}>{ready.data ? <span className="status t-ok"><span aria-hidden="true">✓</span>Key set</span> : ready.error ? <span className="t-bad">✕ {ready.error}</span> : <span className="status t-warn"><span aria-hidden="true">!</span>No key yet, weather is typed by hand</span>}</p>
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+      <input className="field" style={{ flex: 1, minWidth: 220 }} type="password" autoComplete="off" aria-label="Open-Meteo API key" placeholder="Paste the API key" value={key} onChange={e => setKey(e.target.value)} />
+      <button className="btn primary" disabled={!key.trim()} onClick={() => save(key.trim())}>Save key</button>
+      {ready.data && <button className="btn" onClick={() => save('')}>Remove key</button>}
+    </div>
+    {msg && <p className={`small ${msg.startsWith('✓') ? 't-ok' : 't-bad'}`} role="status" style={{ marginTop: 6 }}>{msg}</p>}
+  </div>
 }
