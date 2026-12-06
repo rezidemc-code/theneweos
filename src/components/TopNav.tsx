@@ -57,6 +57,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
         <NoticeBell userId={profile.id} />
         <span className="desk">{livePill}</span>
         <span className="desk">{skins}</span>
+        {profile.role === 'admin' && <a className="btn desk" href="#/users" style={{ display: 'inline-flex', alignItems: 'center' }}>Users</a>}
         <button className="btn desk" onClick={signOut} title={profile.email}>Sign out</button>
         <span className="phone">{livePill}</span>
       </div>
@@ -81,7 +82,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       <div className="modal phone" role="dialog" aria-modal="true" aria-label="More" onClick={e => e.target === e.currentTarget && setMore(false)}>
         <div className="card sheet">
           <div className="head" style={{ marginBottom: 8 }}><h2>More</h2><button className="btn" onClick={() => setMore(false)}>Close</button></div>
-          <div className="sheet-links">{tabs.filter(([k]) => !PHONE.some(p => p[0] === k)).map(([k, l]) => <a key={k} className="btn" href={`#/${k}`}>{l}</a>)}</div>
+          <div className="sheet-links">{tabs.filter(([k]) => !PHONE.some(p => p[0] === k)).map(([k, l]) => <a key={k} className="btn" href={`#/${k}`}>{l}</a>)}{profile.role === 'admin' && <a className="btn" href="#/users">Users and roles</a>}</div>
           <p className="small muted" style={{ margin: '14px 0 6px' }}>Colour</p>{skins}
           {items.length > 0 && <><p className="small muted" style={{ margin: '14px 0 6px' }}>Latest activity</p>
             <div className="list small">{items.slice(0, 6).map(e => <div key={e.id}><span className={`t-${e.tone}`}>●</span><b>{e.title}</b><span className="muted">{ago(e.at)}</span></div>)}</div></>}
