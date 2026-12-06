@@ -27,7 +27,8 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
         <div className="spacer" />
         <span className="pill"><span className={`dot ${live ? 'eos-pulse' : ''}`} style={live ? {} : { background: 'var(--muted)', boxShadow: 'none' }} />{live ? 'Live' : 'Connecting'}</span>
         <div className="toggle" role="group" aria-label="Colour mode">
-          <button className={theme === 'green' ? 'on' : ''} onClick={() => setTheme('green')} aria-pressed={theme === 'green'}>Green</button>
+          <button className={theme === 'black' ? 'on' : ''} onClick={() => setTheme('black')} aria-pressed={theme === 'black'}>Black</button>
+          <button className={theme === 'eire' ? 'on' : ''} onClick={() => setTheme('eire')} aria-pressed={theme === 'eire'}>Green</button>
           <button className={theme === 'white' ? 'on' : ''} onClick={() => setTheme('white')} aria-pressed={theme === 'white'}>White</button>
         </div>
         <button className="btn" onClick={() => supabase.auth.signOut()} title={profile.email}>Sign out</button>

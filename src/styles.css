@@ -1,7 +1,14 @@
-:root, [data-theme='green'] {
+:root, [data-theme='black'] {
   --bg:#030504; --card:#0a0e0c; --card2:#101813; --line:#1a2620; --text:#f0f6f2; --muted:#a0b4a7;
   --acc:#39ff88; --acc-ink:#03170a; --acc-soft:rgba(57,255,136,.12); --deep:#0f3d22;
   --ok:#39ff88; --warn:#f5b13d; --bad:#ff8080; --info:#a0b4a7; --glow:0 0 18px rgba(57,255,136,.45);
+  color-scheme: dark;
+}
+/* Green skin from the Eire Total Access Design System tokens (green-900 to green-50, white, amber, red). AV, 6 Dec 2026. */
+[data-theme='eire'] {
+  --bg:#052812; --card:#08361B; --card2:#084C24; --line:rgba(255,255,255,.16); --text:#ffffff; --muted:#CFEEDC;
+  --acc:#A2DEBB; --acc-ink:#08361B; --acc-soft:rgba(162,222,187,.16); --deep:#069641;
+  --ok:#A2DEBB; --warn:#F0B429; --bad:#ff9696; --info:#CFEEDC; --glow:0 10px 26px rgba(6,150,65,.26);
   color-scheme: dark;
 }
 [data-theme='white'] {
@@ -94,7 +101,7 @@ textarea.field { font: inherit; line-height: 1.5 }
 .qb { max-width: 860px; margin: 0 auto; padding-bottom: 110px }
 .qb-section { margin-bottom: 14px }
 .qb-title { font: 700 13px/1.2 Jost, sans-serif; letter-spacing: 1.4px; color: var(--acc); display: flex; align-items: center; gap: 8px }
-[data-theme='green'] .qb-title { color: var(--text) }
+[data-theme='black'] .qb-title, [data-theme='eire'] .qb-title { color: var(--text) }
 .qb-badge { display: inline-block; font: 700 11px Mulish, sans-serif; letter-spacing: .5px; padding: 3px 8px; border-radius: 6px; background: var(--deep); color: #fff; border: 1px solid var(--acc) }
 .qb-internal { background: transparent; color: var(--warn); border-color: var(--warn) }
 .qb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px }

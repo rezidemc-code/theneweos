@@ -14,7 +14,7 @@ import { PlannerPage, YardPage } from './pages/Yard'
 import { HandoverPage } from './components/Handover'
 
 export default function App() {
-  const [theme, setTheme] = useState(() => localStorage.getItem('eos-theme') ?? 'green')
+  const [theme, setTheme] = useState(() => { const t = localStorage.getItem('eos-theme'); return !t || t === 'green' ? 'black' : t })
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
