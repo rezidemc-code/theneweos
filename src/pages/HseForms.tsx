@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { go } from '../lib/route'
-import { Choice, Field, Multi, PhotoPicker, Rows, Section, nowLocal, uploadHsePhotos } from '../components/HseKit'
+import { Choice, Field, FilePicker, Multi, PhotoPicker, Rows, Section, nowLocal, uploadHseFiles, uploadHsePhotos } from '../components/HseKit'
 
 interface Me { id: string; name: string }
 type Proj = { id: string; job_no: string; name: string; sites: { name: string; town: string } | null }
@@ -361,30 +361,33 @@ export function Take5Form({ me }: { me: Me }) {
 /* =============== Incident report =============== */
 const INC_TYPES = ['Injury', 'Near miss', 'Property or plant damage', 'Environmental', 'Dangerous occurrence']
 const TREATMENT = ['None', 'First aid', 'Medical treatment', 'Lost time', 'Hospital']
+const OUTCOME = ['No injury', 'Minor injury', 'Moderate injury', 'Severe injury'] as const
 
 export function IncidentForm({ me }: { me: Me }) {
   const projects = useProjects()
-  const [f, setF] = useState({ project_id: '', site: '', loc: '', when: nowLocal(), types: [] as string[], what: '', injury: '', treatment: null as string | null, immediate: '', notifiable: null as string | null, sup: null as string | null, supWho: '', client: null as string | null, clientWho: '', sign: false })
+  const [f, setF] = useState({ project_id: '', site: '', loc: '', when: nowLocal(), types: [] as string[], what: '', injury: '', treatment: null as string | null, immediate: '', outcome: null as string | null, notifiable: null as string | null, sup: null as string | null, supWho: '', client: null as string | null, clientWho: '', sign: false })
   const [people, setPeople] = useState<{ name: string; role: string }[]>([])
   const [witnesses, setWitnesses] = useState<{ name: string; phone: string }[]>([])
   const [files, setFiles] = useState<File[]>([])
+  const [statements, setStatements] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
   const injury = f.types.includes('Injury')
-  const need = [!f.project_id && 'project', !f.loc.trim() && 'location', !f.types.length && 'type', !f.what.trim() && 'what happened', injury && !f.treatment && 'treatment',
+  const need = [!f.project_id && 'project', !f.loc.trim() && 'location', !f.types.length && 'type', !f.what.trim() && 'what happened', !f.outcome && 'actual outcome', injury && !f.treatment && 'treatment',
     !f.immediate.trim() && 'what was done straight away', !f.notifiable && 'WorkSafe question', !f.sup && 'supervisor told?', f.sup === 'Yes' && !f.supWho.trim() && 'which supervisor',
     !f.client && 'client told?', f.client === 'Yes' && !f.clientWho.trim() && 'who at the client', !f.sign && 'your sign-off'].filter(Boolean) as string[]
   const submit = async () => {
     setBusy(true); setErr(null)
     try {
       const photos = await uploadHsePhotos('incident', files)
-      const serious = f.notifiable !== 'No' || ['Medical treatment', 'Lost time', 'Hospital'].includes(f.treatment ?? '')
+      const witness_statements = await uploadHseFiles('incident/statements', statements)
+      const serious = f.notifiable !== 'No' || f.outcome === 'Severe injury' || ['Medical treatment', 'Lost time', 'Hospital'].includes(f.treatment ?? '')
       const ref = await save({
         kind: 'incident', project_id: f.project_id, title: `${f.types.join(', ')}: ${f.loc.trim()}`, detail: f.what.trim(), risk: serious ? 'High' : 'Medium',
         category: f.types.join(', '), severity: f.treatment, site: f.site.trim() || null, occurred_at: new Date(f.when).toISOString(), raised_by_name: me.name, status: 'new',
-        data: { location: f.loc.trim(), types: f.types, what_happened: f.what.trim(), injury: f.injury.trim(), treatment: f.treatment, immediate_actions: f.immediate.trim(), worksafe_notifiable: f.notifiable,
-          supervisor_told: f.sup, supervisor_who: f.supWho.trim(), client_told: f.client, client_who: f.clientWho.trim(), people, witnesses, photos },
+        data: { location: f.loc.trim(), types: f.types, what_happened: f.what.trim(), actual_outcome: f.outcome, injury: f.injury.trim(), treatment: f.treatment, immediate_actions: f.immediate.trim(), worksafe_notifiable: f.notifiable,
+          supervisor_told: f.sup, supervisor_who: f.supWho.trim(), client_told: f.client, client_who: f.clientWho.trim(), people, witnesses, witness_statements, photos },
       }, [], { tone: 'bad', title: 'Incident reported', detail: `${f.types.join(', ')}, ${f.loc.trim()}` })
       go(`hse/item/${ref}`)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
@@ -405,12 +408,16 @@ export function IncidentForm({ me }: { me: Me }) {
       </div>
       <Section title="What type?"><Multi label="Incident type" options={INC_TYPES} value={f.types} onChange={v => set({ types: v })} /></Section>
       <Section title="What happened?"><Field label="" area value={f.what} onChange={v => set({ what: v })} placeholder="In order: what was being done, what went wrong, what happened next." /></Section>
+      <Section title="Actual outcome"><Choice label="Actual outcome" options={OUTCOME} value={f.outcome as typeof OUTCOME[number]} onChange={v => set({ outcome: v })} /></Section>
       {injury && <Section title="Injury">
         <Field label="Injury and body part" value={f.injury} onChange={v => set({ injury: v })} />
         <div style={{ marginTop: 8 }}><Choice label="Treatment" options={TREATMENT} value={f.treatment} onChange={v => set({ treatment: v })} /></div>
       </Section>}
       <Section title="People involved"><Rows cols={[['name', 'Name'], ['role', 'Role / company']]} rows={people} setRows={setPeople} addLabel="Add person" /></Section>
       <Section title="Witnesses"><Rows cols={[['name', 'Name'], ['phone', 'Phone']]} rows={witnesses} setRows={setWitnesses} addLabel="Add witness" /></Section>
+      <Section title="Witness statements" hint="Upload signed statements from witnesses, including people outside ETA. PDF, Word or photos of the page.">
+        <FilePicker files={statements} setFiles={setStatements} label="Upload statement" accept=".pdf,.doc,.docx,image/*" />
+      </Section>
       <Section title="What was done straight away?"><Field label="" area value={f.immediate} onChange={v => set({ immediate: v })} /></Section>
       <Section title="Could this be notifiable to WorkSafe WA?" hint="Management confirms against ETA's procedure. If unsure, say Unsure.">
         <Choice label="Notifiable" options={['Yes', 'No', 'Unsure'] as const} value={f.notifiable as 'Yes'} onChange={v => set({ notifiable: v })} />

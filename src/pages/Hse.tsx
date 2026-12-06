@@ -166,7 +166,7 @@ const LABELS: Record<string, string> = {
   project_id: '', site: 'Site', date: 'Date', start: 'Start time', by: 'Taken by', maxT: 'Max °C', gusts: 'Gusts km/h', weatherNote: 'Weather notes', tasks: 'Tasks', hazards: 'Hazards and controls',
   high_risk_work: 'High-risk work', toolbox: 'Toolbox topic', muster: 'Muster point', firstAid: 'First aider', hospital: 'Nearest hospital', other: 'Anything else', people: 'Everyone on site',
   task: 'Task', stopped_and_looked: 'Stopped and looked', ppe_right: 'Right PPE and tools', permits_in_place: 'Permits in place', safe_to_start: 'Safe to start', note: 'Note',
-  what_happened: 'What happened', injury: 'Injury', treatment: 'Treatment', immediate_actions: 'Done straight away', worksafe_notifiable: 'Could be notifiable to WorkSafe WA',
+  what_happened: 'What happened', actual_outcome: 'Actual outcome', injury: 'Injury', treatment: 'Treatment', immediate_actions: 'Done straight away', worksafe_notifiable: 'Could be notifiable to WorkSafe WA',
   supervisor_told: 'Supervisor told', supervisor_who: 'Supervisor', client_told: 'Client told', client_who: 'Client contact', witnesses: 'Witnesses',
   incident_ref: 'Incident', timeline: 'Timeline', contributing_factors: 'Contributing factors', root_cause: 'Root cause', team: 'Investigation team',
 }
@@ -190,6 +190,7 @@ function HseItem({ refNo, role }: { refNo: string; role: Role | null }) {
   if (!it.data) return <main><div className="card">{refNo} not found. <a href="#/hse">Back to HSE</a></div></main>
   const i = it.data
   const photos = (i.data.photos as string[] | undefined) ?? []
+  const statements = (i.data.witness_statements as { name: string; path: string }[] | undefined) ?? []
   const openPhoto = async (p: string) => { const r = await supabase.storage.from('project-files').createSignedUrl(p, 300); if (r.data) window.open(r.data.signedUrl, '_blank', 'noopener') }
   const mgmt = isMgmt(role) || role === 'yard'
   const update = async (status: string) => {
@@ -198,7 +199,7 @@ function HseItem({ refNo, role }: { refNo: string; role: Role | null }) {
     if (r.error) setErr(r.error.message); else setTick(t => t + 1)
   }
   const order = Object.keys(LABELS)
-  const entries = Object.entries(i.data).filter(([k]) => k !== 'photos' && k !== 'project_id' && k !== 'placeholder_checklist')
+  const entries = Object.entries(i.data).filter(([k]) => k !== 'photos' && k !== 'witness_statements' && k !== 'project_id' && k !== 'placeholder_checklist')
     .sort(([a], [b]) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999))
 
   return (
@@ -215,6 +216,8 @@ function HseItem({ refNo, role }: { refNo: string; role: Role | null }) {
           <div className="list small">
             {entries.map(([k, v]) => <div key={k} style={{ alignItems: 'flex-start' }}><span className="muted" style={{ minWidth: 170 }}>{LABELS[k] ?? k}</span><span style={{ whiteSpace: 'pre-wrap' }}>{show(v)}</span></div>)}
           </div>
+          {statements.length > 0 && <div style={{ marginTop: 12 }}><p className="small" style={{ fontWeight: 700 }}>Witness statements</p>
+            {statements.map(st => <button key={st.path} className="btn" style={{ margin: '6px 8px 0 0' }} onClick={() => openPhoto(st.path)}>▤ {st.name}</button>)}</div>}
           {photos.length > 0 && <p style={{ marginTop: 12 }}>{photos.map((p, n) => <button key={p} className="btn" style={{ marginRight: 8 }} onClick={() => openPhoto(p)}>Photo {n + 1}</button>)}</p>}
         </div>
         <div className="grid" style={{ alignContent: 'start' }}>

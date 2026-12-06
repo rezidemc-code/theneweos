@@ -96,3 +96,33 @@ export function Rows<K extends string>({ cols, rows, setRows, addLabel }: { cols
 }
 
 export const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) }
+
+export function FilePicker({ files, setFiles, label, accept }: { files: File[]; setFiles: (f: File[]) => void; label: string; accept: string }) {
+  const ref = useRef<HTMLInputElement>(null)
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <input ref={ref} type="file" accept={accept} multiple hidden aria-label={label}
+        onChange={e => { setFiles([...files, ...Array.from(e.target.files ?? [])]); if (ref.current) ref.current.value = '' }} />
+      {files.map((f, i) => (
+        <div key={i} className="small" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <span aria-hidden="true">▤</span><b>{f.name}</b><span className="muted">{Math.max(1, Math.round(f.size / 1024))} KB</span>
+          <button type="button" className="btn" style={{ marginLeft: 'auto', minHeight: 40 }} aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>✕</button>
+        </div>
+      ))}
+      <div><button type="button" className="btn" onClick={() => ref.current?.click()}>＋ {label}</button></div>
+    </div>
+  )
+}
+
+export async function uploadHseFiles(folder: string, files: File[]) {
+  const out: { name: string; path: string }[] = []
+  const stamp = Date.now()
+  for (const f of files) {
+    const safe = f.name.replace(/[^\w.\- ]+/g, '_')
+    const path = `hse/${folder}/${stamp}-${out.length}-${safe}`
+    const r = await supabase.storage.from('project-files').upload(path, f, { contentType: f.type || undefined })
+    if (r.error) throw new Error(`Upload failed for ${f.name}: ${r.error.message}`)
+    out.push({ name: f.name, path })
+  }
+  return out
+}
