@@ -174,6 +174,7 @@ function show(v: unknown): string {
   if (v == null || v === '') return '-'
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (Array.isArray(v)) return v.length ? v.map(x => (typeof x === 'object' && x ? Object.entries(x).filter(([k]) => k !== 'signed_at').map(([, y]) => y).filter(Boolean).join(' · ') + ((x as { signed_at?: string }).signed_at ? ` · ✓ signed ${new Date((x as { signed_at: string }).signed_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}` : '') : String(x))).join('\n') : 'None'
+  if (typeof v === 'object' && v && 'band' in v && 'score' in v) { const r = v as { consequence: string; likelihood: string; score: number; band: string }; return `${r.band} (${r.consequence} × ${r.likelihood} = ${r.score})` }
   if (typeof v === 'object') return Object.values(v as object).filter(x => x != null && x !== '').join(' · ')
   return String(v)
 }
@@ -196,7 +197,9 @@ function HseItem({ refNo, role }: { refNo: string; role: Role | null }) {
     const r = await supabase.from('safety_items').update({ status, triage_note: note ?? i.triage_note, ...(status === 'closed' ? { closed_at: new Date().toISOString() } : { closed_at: null }) }).eq('id', i.id)
     if (r.error) setErr(r.error.message); else setTick(t => t + 1)
   }
+  const order = Object.keys(LABELS)
   const entries = Object.entries(i.data).filter(([k]) => k !== 'photos' && k !== 'project_id' && k !== 'placeholder_checklist')
+    .sort(([a], [b]) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999))
 
   return (
     <main style={{ maxWidth: 980, margin: '0 auto' }}>
