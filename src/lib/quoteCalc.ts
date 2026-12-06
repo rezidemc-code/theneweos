@@ -16,6 +16,8 @@ export interface Item {
   levels?: number | null
   // quick quote, built up (AV, 6 Dec 2026): crew hours on site for build and dismantle; hire = tonnes x weeks x tonne rate
   build_hrs?: number | null; dismantle_hrs?: number | null
+  // overtime (AV, 6 Dec 2026): toggle, OT build and OT dismantle hours at 1.5x or 2.0x the ordinary crew rate (plugin client documents: time and a half, double time)
+  ot?: boolean; ot_build_hrs?: number | null; ot_dismantle_hrs?: number | null; ot_mult?: number
   erect_mh: number | null; dismantle_mh: number | null; mh_rate: number | null; mh_mode: 'Greater of' | 'Add to m²' | 'Replace m²'
   adj_labour_m2: number | null; adj_3t: number | null; adj_10t: number | null; adj_ply: number | null; erect_share: number
 }
@@ -118,10 +120,11 @@ export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates, es
     // Quick quotes price at the rates card sells. A built-up field wins over a typed dollar amount from an older quote.
     const sell = (code: string, label: string) => { const v = rates[code]?.rate; if (v == null) missing.push(label); return n(v) }
     const crewHr = est.crewSellHr ?? null
-    const hrs = n(it.build_hrs) + n(it.dismantle_hrs)
+    const otB = it.ot ? n(it.ot_build_hrs) : 0, otD = it.ot ? n(it.ot_dismantle_hrs) : 0, otRate = n(crewHr) * (it.ot_mult ?? 1.5)
+    const hrs = n(it.build_hrs) + n(it.dismantle_hrs) + otB + otD
     if (hrs && !crewHr) missing.push('Crew make-up (set the crew on site)')
-    const install = it.build_hrs ? it.build_hrs * n(crewHr) : n(it.install)
-    const dismantle = it.dismantle_hrs ? it.dismantle_hrs * n(crewHr) : n(it.dismantle)
+    const install = it.build_hrs || otB ? n(it.build_hrs) * n(crewHr) + otB * otRate : n(it.install)
+    const dismantle = it.dismantle_hrs || otD ? n(it.dismantle_hrs) * n(crewHr) + otD * otRate : n(it.dismantle)
     const wks = n(it.hire_wks)
     const tonneRate = it.tonnes ? (it.tonne_rate ?? sell('hire_tonnewk', 'Hire per tonne per week')) : 0
     const hire = it.tonnes ? it.tonnes * wks * tonneRate : n(it.total_hire)

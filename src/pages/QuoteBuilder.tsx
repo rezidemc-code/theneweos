@@ -488,6 +488,12 @@ function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }
               <div className="qb-grid" style={{ marginTop: 10 }}>
                 <Num label="Hours to build" value={it.build_hrs ?? null} disabled={locked} onChange={v => onChange({ build_hrs: v })} hint={it.build_hrs ? `${money(p.install)}` : undefined} />
                 <Num label="Hours to dismantle" value={it.dismantle_hrs ?? null} disabled={locked} onChange={v => onChange({ dismantle_hrs: v })} hint={it.dismantle_hrs ? `${money(p.dismantle)}` : undefined} />
+                <div><p className="small">Overtime</p><Seg label="Overtime" value={it.ot ? 'Yes' : 'No'} options={['No', 'Yes'] as const} disabled={locked} onChange={v => onChange({ ot: v === 'Yes' })} /></div>
+                {it.ot && <>
+                  <Num label="OT hours to build" value={it.ot_build_hrs ?? null} disabled={locked} onChange={v => onChange({ ot_build_hrs: v })} />
+                  <Num label="OT hours to dismantle" value={it.ot_dismantle_hrs ?? null} disabled={locked} onChange={v => onChange({ ot_dismantle_hrs: v })} />
+                  <div><p className="small">OT rate</p><Seg label="OT rate" value={(it.ot_mult ?? 1.5) === 2 ? 'Double time' : 'Time and a half'} options={['Time and a half', 'Double time'] as const} disabled={locked} onChange={v => onChange({ ot_mult: v === 'Double time' ? 2 : 1.5 })} /></div>
+                </>}
                 <Num label="3t trucks" value={it.trucks_3t} disabled={locked} onChange={v => onChange({ trucks_3t: v })} />
                 <Num label="10t trucks" value={it.trucks_10t} disabled={locked} onChange={v => onChange({ trucks_10t: v })} />
                 <Num label="Ply sheets" value={it.ply_sheets} disabled={locked} onChange={v => onChange({ ply_sheets: v })} />
