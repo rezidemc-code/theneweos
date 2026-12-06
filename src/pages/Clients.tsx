@@ -5,6 +5,7 @@ import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
 import { DivisionCard } from '../components/DivisionCard'
+import { BdClient } from '../components/BdClient'
 
 const PRESETS = ['Regional', 'Metro', 'Corporate', 'Offshore']
 const canEdit = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
@@ -143,6 +144,8 @@ export function ClientPage({ id, role, me }: { id: string; role: Role | null; me
           </>
         )}
       </div>
+
+      <BdClient clientId={id} divs={d} />
 
       {d.map(div => (
         <DivisionCard key={div.id} div={div} projectCount={p.filter(x => x.client_division_id === div.id).length}
