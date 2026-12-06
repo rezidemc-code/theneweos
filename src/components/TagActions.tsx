@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { supabase, type Role, type Tag } from '../lib/supabase'
 import { go } from '../lib/route'
 import { DraftBar, useDraft } from './Draft'
+import { extOf, uploadAll } from '../lib/photo'
 
 export type Action = 'initial' | 'reinspect' | 'dismantle' | 'out-of-service'
 interface Me { id: string; name: string }
@@ -66,15 +67,8 @@ function Photos({ files, setFiles }: { files: File[]; setFiles: (f: File[]) => v
 }
 
 async function uploadPhotos(projectId: string, tagNo: string, kind: string, files: File[]) {
-  const paths: string[] = []
-  for (const f of files) {
-    const ext = (f.name.split('.').pop() || 'jpg').replace(/[^\w]/g, '')
-    const path = `${projectId}/tags/${tagNo}/${kind}-${Date.now()}-${paths.length}.${ext}`
-    const r = await supabase.storage.from('project-files').upload(path, f, { contentType: f.type || 'image/jpeg' })
-    if (r.error) throw new Error(`Photo upload failed: ${r.error.message}`)
-    paths.push(path)
-  }
-  return paths
+  const stamp = Date.now()
+  return uploadAll(files, (f, i) => `${projectId}/tags/${tagNo}/${kind}-${stamp}-${i}.${extOf(f)}`, { photos: true })
 }
 
 export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Tag; me: Me; onDone: () => void }) {

@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase, type Profile } from './lib/supabase'
 import { useRoute } from './lib/route'
 import { TopNav } from './components/TopNav'
+import { UploadProgress } from './components/Status'
 import { Home } from './pages/Home'
 import { Pending, SignIn } from './pages/Other'
 
@@ -65,5 +66,5 @@ export default function App() {
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }
-  return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} /><Suspense fallback={<Wait />}>{body}</Suspense></>
+  return <><TopNav page={page} theme={theme} setTheme={setTheme} profile={profile} /><Suspense fallback={<Wait />}>{body}</Suspense><UploadProgress /></>
 }
