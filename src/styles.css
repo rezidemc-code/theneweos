@@ -178,3 +178,37 @@ textarea.field { font: inherit; line-height: 1.5 }
 .label { display: flex; gap: 12px; align-items: center; background: #fff; color: #000; border: 1px dashed #888; border-radius: 6px; padding: 10px; break-inside: avoid }
 .label p { margin: 0 } .label-no { font: 800 20px Jost, sans-serif } .label-loc { font-size: 12px } .label-scan { font-weight: 800; font-size: 12px; margin-top: 4px !important; letter-spacing: .5px }
 @media print { .labels { grid-template-columns: repeat(2, 1fr); gap: 6mm } .label { border-color: #000 } }
+
+/* ---------- Field layout for phones (S07, with S02 glove and sun sizes) ---------- */
+.phone { display: none }
+@media (max-width: 700px) {
+  .desk { display: none !important }
+  .phone { display: revert }
+  .modal.phone { display: grid; place-items: end stretch; padding: 0 }
+  .sheet { border-radius: 20px 20px 0 0; width: 100%; max-height: 85vh; overflow: auto; padding-bottom: calc(18px + env(safe-area-inset-bottom)) }
+  .sheet-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px } .sheet-links .btn { display: flex; align-items: center; justify-content: center }
+  :root { --bottom-bar: calc(68px + env(safe-area-inset-bottom)) }
+  body { font-size: 17px; padding-bottom: var(--bottom-bar) }
+  .small { font-size: 14px } .status { font-size: 15px; padding: 5px 12px } .pill { font-size: 14px }
+  h1 { font-size: 26px } h2 { font-size: 19px }
+  .btn, .chip, .field, select.field, .toggle button { min-height: 56px }
+  .chip { padding: 0 16px }
+  .bar { flex-wrap: nowrap; padding: 8px 14px } main { padding: 14px 12px }
+  .g4 { grid-template-columns: 1fr 1fr } .kpi { font-size: 30px }
+  .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--card); border-top: 1px solid var(--line); padding: 4px 4px env(safe-area-inset-bottom) }
+  .bottom-bar a, .bottom-bar button { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 700 13px Mulish, sans-serif; color: var(--muted); background: none; border: 0; border-radius: 12px; cursor: pointer }
+  .bottom-bar a span, .bottom-bar button span { font-size: 22px; line-height: 1 }
+  .bottom-bar .on { color: var(--text); background: var(--acc-soft) }
+  .bottom-bar .bb-scan { color: var(--text); background: var(--deep); border: 1px solid var(--acc); margin: 2px 4px }
+  [data-theme='white'] .bottom-bar .bb-scan { color: #fff }
+  /* Lists become cards: every data table with a header row stacks, each cell labelled */
+  main table:has(thead):not([class*="cd-"]):not(.keep-table) thead { display: none }
+  main table:has(thead):not([class*="cd-"]):not(.keep-table) tr { display: grid; gap: 2px; padding: 12px 14px; border-bottom: 1px solid var(--line) }
+  main table:has(thead):not([class*="cd-"]):not(.keep-table) td { display: flex; gap: 10px; padding: 2px 0; border: 0; text-align: left !important }
+  main table:has(thead):not([class*="cd-"]):not(.keep-table) td[data-l]:not([data-l=""])::before { content: attr(data-l); flex: 0 0 7.5em; color: var(--muted); font-size: 13px; font-weight: 600 }
+  main table:has(thead):not([class*="cd-"]):not(.keep-table) td:first-child { font-size: 18px }
+  main table:has(thead):not([class*="cd-"]):not(.keep-table) td:first-child::before { display: none }
+  main table:has(thead):not([class*="cd-"]):not(.keep-table) td:empty { display: none }
+  .sticky-act { position: sticky; bottom: var(--bottom-bar); background: var(--card); padding: 10px 0; z-index: 5 }
+  .upload-prog { bottom: calc(10px + var(--bottom-bar)) }
+}

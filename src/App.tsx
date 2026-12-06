@@ -25,7 +25,26 @@ const AcceptQuote = pick(() => import('./pages/AcceptQuote'), 'AcceptQuote')
 const TagLabels = pick(() => import('./components/Qr'), 'TagLabels')
 const Wait = () => <div className="center muted">Loading…</div>
 
+// Label every table cell with its column header, so tables can stack into cards on phones
+function useCellLabels() {
+  useEffect(() => {
+    const run = () => {
+      for (const c of document.querySelectorAll<HTMLTableCellElement>('main table td:not([data-l])')) {
+        const t = c.closest('table'); const h = t?.tHead?.rows[0]; if (!h) { c.dataset.l = ''; continue }
+        let i = 0, p = c.previousElementSibling as HTMLTableCellElement | null
+        while (p) { i += p.colSpan; p = p.previousElementSibling as HTMLTableCellElement | null }
+        let n = 0, label = ''
+        for (const hc of Array.from(h.cells)) { if (n === i) { label = hc.textContent ?? ''; break } n += hc.colSpan }
+        c.dataset.l = label
+      }
+    }
+    const mo = new MutationObserver(run); mo.observe(document.body, { childList: true, subtree: true }); run()
+    return () => mo.disconnect()
+  }, [])
+}
+
 export default function App() {
+  useCellLabels()
   const [theme, setTheme] = useState(() => { const t = localStorage.getItem('eos-theme'); return !t || t === 'green' ? 'black' : t })
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [profile, setProfile] = useState<Profile | null>(null)

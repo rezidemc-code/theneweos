@@ -51,7 +51,7 @@ function Shell({ title, sub, step, steps, children, footer, draft }: { title: st
       </>}
       {draft && <div style={{ marginTop: 10 }}><DraftBar d={draft} /></div>}
       <div className="card" style={{ marginTop: 12 }}>{children}</div>
-      <div style={{ position: 'sticky', bottom: 0, padding: '12px 0', background: 'var(--bg)', display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>{footer}</div>
+      <div style={{ position: 'sticky', bottom: 'var(--bottom-bar, 0px)', padding: '12px 0', background: 'var(--bg)', display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>{footer}</div>
     </main>
   )
 }

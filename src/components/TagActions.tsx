@@ -231,9 +231,11 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
         <input type="checkbox" checked={attest} onChange={e => setAttest(e.target.checked)} style={{ width: 22, height: 22 }} />
         I, <b>{me.name}</b>, did this check myself and the answers are true.
       </label>
-      {missing.length > 0 && <p className="small muted" style={{ marginTop: 6 }}>Still needed: {missing.join(', ')}.</p>}
-      {err && <p className="small t-bad" role="alert" style={{ marginTop: 6 }}>✕ {err}</p>}
-      <button className="btn primary" style={{ marginTop: 10 }} disabled={busy || missing.length > 0} onClick={submit}>{busy ? 'Saving…' : `Submit ${title.toLowerCase()}`}</button>
+      <div className="sticky-act">
+        {missing.length > 0 && <p className="small muted" style={{ marginTop: 6 }}>Still needed: {missing.join(', ')}.</p>}
+        {err && <p className="small t-bad" role="alert" style={{ marginTop: 6 }}>✕ {err}</p>}
+        <button className="btn primary" style={{ marginTop: 10, width: '100%', maxWidth: 420 }} disabled={busy || missing.length > 0} onClick={submit}>{busy ? 'Saving…' : `Submit ${title.toLowerCase()}`}</button>
+      </div>
     </div>
   )
 }
