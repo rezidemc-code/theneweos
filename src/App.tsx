@@ -1,3 +1,4 @@
+import { Overview } from './pages/Overview'
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, type Profile } from './lib/supabase'
@@ -43,6 +44,7 @@ export default function App() {
 
   let body
   switch (page) {
+    case 'overview': body = <Overview sub={arg} />; break
     case 'clients': body = <Clients role={profile.role} />; break
     case 'client': body = <ClientPage id={arg ?? ''} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'projects': body = <Projects role={profile.role} />; break

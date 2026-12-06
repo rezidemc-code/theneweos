@@ -165,3 +165,39 @@ textarea.field { font: inherit; line-height: 1.5 }
 .aq-tick input { width: 22px; height: 22px }
 .aq-doc .cd-accept { display: none }
 @media print { .aq-top, .aq-actions, .aq .card { display: none } .aq { padding: 0 } }
+
+/* Overview: Clock and Atlas (AV, 6 Dec 2026) */
+.ov-title { font-size: clamp(28px, 3.4vw, 42px); line-height: 1.05; font-weight: 800; margin: 0 0 8px }
+.ov-grid { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr) minmax(240px, 1fr); gap: 20px; align-items: start }
+.ov-sites { width: 100%; margin-top: 14px }
+.ov-sites td { padding: 10px 6px; border-bottom: 1px solid var(--line); min-height: 48px }
+.ov-sites tr.click { cursor: pointer }
+.ov-dial svg { width: 100%; height: auto; display: block; max-height: 78vh }
+.ov-hr { fill: var(--muted); font-size: 15px; font-weight: 700 }
+.ov-ring { fill: var(--text); font-size: 11px; font-weight: 800; paint-order: stroke; stroke: var(--bg); stroke-width: 4px }
+.ov-now { fill: var(--muted); font-size: 14px; font-weight: 700 }
+.ov-big { fill: var(--text); font-size: 64px; font-weight: 900 }
+.ov-cap { fill: var(--muted); font-size: 13px }
+.ov-hand { filter: drop-shadow(0 0 4px var(--acc)) }
+.ov-right { display: grid; gap: 10px }
+.ov-live { justify-self: end }
+.ov-label { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; font-weight: 800; color: var(--muted); margin: 0 }
+.ov-need { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--card) }
+.ov-needrow { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 8px }
+.ov-needrow .btn { flex: none; min-height: 48px; display: inline-flex; align-items: center }
+.ov-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px }
+.ov-stat { border-top: 2px solid var(--text); padding-top: 8px; display: grid; gap: 2px; color: var(--text); text-decoration: none; min-height: 48px }
+.ov-stat b { font-size: 28px; font-weight: 900 }
+.ov-stat b small { font-size: 15px; color: var(--muted) }
+.atlas { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr); gap: 16px }
+.atlas-map { position: relative; min-height: 560px; padding: 14px; overflow: hidden }
+.atlas-top { position: relative; z-index: 2 }
+.atlas-hero { position: absolute; top: 76px; left: 14px; z-index: 2; max-width: 340px; background: color-mix(in srgb, var(--card) 88%, transparent) }
+.atlas-svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.atlas-zoom { position: absolute; right: 14px; bottom: 44px; display: flex; gap: 6px; z-index: 2 }
+.atlas-zoom .btn { min-width: 48px; min-height: 48px }
+.atlas-note { position: absolute; left: 14px; bottom: 10px; z-index: 2; margin: 0 }
+.atlas-side { display: grid; gap: 16px; align-content: start }
+.atlas-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px }
+@media (max-width: 1100px) { .ov-grid { grid-template-columns: 1fr } .atlas { grid-template-columns: 1fr } .atlas-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) } }
+@media (max-width: 600px) { .atlas-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) } .atlas-map { min-height: 0 } .atlas-hero { position: relative; top: 0; left: 0; margin-top: 10px; max-width: none } .atlas-svg { position: relative; height: 440px; margin-top: 8px } .atlas-zoom, .atlas-note { position: static; margin-top: 8px } }
