@@ -20,6 +20,8 @@ export interface ListLine { key: string; text: string; on: boolean }
 export interface Doc {
   supervisor: string; contact_name: string; contact_phone: string; contact_email: string; site: string; access_notes: string; show_notes: boolean
   crew: Record<string, number>; items: Item[]; sundries: Money[]
+  // Estimates price from cost (AV, 6 Dec 2026): labour cost from the agreement's rates, then the margin slider sets the sell price.
+  agreement?: string; margin?: number
   lists: { inclusions: ListLine[]; exclusions: ListLine[]; clarifications: ListLine[] }
 }
 
@@ -38,6 +40,16 @@ export const blankDoc = (): Doc => ({
 })
 
 export type Rates = Record<string, { rate: number | null; cost: number | null }>
+export interface LabourCost { agreement: string; agreement_name: string; classification: string; cost_hr: number; casual_cost_hr: number | null; period: string | null; flag: string | null }
+export const DEFAULT_AGREEMENT = 'EA'
+export const DEFAULT_MARGIN = 20
+// Crew roles in the quote to the classifications in the rates workbook
+export const ROLE_CLASS: Record<string, string> = {
+  'Advanced scaffolder': 'Advanced Scaffolder', 'Basic scaffolder': 'Basic Scaffolder', 'Intermediate scaffolder': 'Intermediate Scaffolder',
+  'Scaffolder leading hand': 'Leading Hand', 'Scaffold supervisor': 'Supervisor',
+}
+/** Sell price from cost at a margin on sell: sell = cost / (1 - margin). */
+export const sellFrom = (cost: number, marginPct: number) => cost / (1 - Math.min(Math.max(marginPct, 0), 90) / 100)
 const n = (v: number | null | undefined) => (v == null || isNaN(v) ? 0 : v)
 
 export function labourGroup(jobType: string) {
@@ -49,18 +61,19 @@ export function labourGroup(jobType: string) {
 
 export interface Priced {
   area: number; labour: number; install: number; dismantle: number; hire: number; design: number; transport: number; sundries: number
-  ply: number; containment: number; other: number; total: number; weekly: number; mh: number; missing: string[]
+  ply: number; containment: number; other: number; total: number; weekly: number; mh: number; missing: string[]; cost: number
 }
 
-export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates): Priced {
+export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates, est: { margin: number; crewCostHr: number | null } = { margin: DEFAULT_MARGIN, crewCostHr: null }): Priced {
   const missing: string[] = []
-  const r = (code: string, label: string) => { const v = rates[code]?.rate; if (v == null) missing.push(label); return n(v) }
+  // Estimates read the COST column of the rates card; the margin is applied once at the end.
+  const r = (code: string, label: string) => { const v = rates[code]?.cost; if (v == null) missing.push(`${label} (cost)`); return n(v) }
   const other = it.other.reduce((a, o) => a + n(o.amount), 0)
   if (kind === 'quick') {
     const total = n(it.install) + n(it.total_hire) + n(it.dismantle) + n(it.design) + n(it.eng_cert) + n(it.transport) + n(it.sundries) + n(it.ply) + other
     const weekly = it.weekly_after ?? (it.hire_wks ? n(it.total_hire) / it.hire_wks : 0)
     return { area: 0, labour: n(it.install) + n(it.dismantle), install: n(it.install), dismantle: n(it.dismantle), hire: n(it.total_hire),
-      design: n(it.design) + n(it.eng_cert), transport: n(it.transport), sundries: n(it.sundries), ply: n(it.ply), containment: 0, other, total, weekly, mh: 0, missing }
+      design: n(it.design) + n(it.eng_cert), transport: n(it.transport), sundries: n(it.sundries), ply: n(it.ply), containment: 0, other, total, weekly, mh: 0, missing, cost: 0 }
   }
   const qty = it.qty || 1
   const area = qty * n(it.length) * (it.height ? it.height : 1)
@@ -68,7 +81,9 @@ export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates): P
   const m2Rate = it.adj_labour_m2 ?? (area ? r(`labour_m2:${group}`, `Labour rate, ${group}`) : 0)
   const m2Labour = area * m2Rate
   const mh = n(it.erect_mh) + n(it.dismantle_mh)
-  const mhLabour = mh ? mh * (it.mh_rate ?? r('labour_hr', 'Labour man-hour rate')) : 0
+  const mhRate = it.mh_rate ?? est.crewCostHr
+  if (mh && mhRate == null) missing.push('Crew cost per hour (set the crew and agreement)')
+  const mhLabour = mh ? mh * n(mhRate) : 0
   const labour = !mh ? m2Labour : it.mh_mode === 'Replace m²' ? mhLabour : it.mh_mode === 'Add to m²' ? m2Labour + mhLabour : Math.max(m2Labour, mhLabour)
   const erectShare = mh ? n(it.erect_mh) / mh : n(it.erect_share) / 100
   const wks = n(it.hire_wks)
@@ -79,16 +94,17 @@ export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates): P
   const ply = it.ply_sheets ? it.ply_sheets * (it.adj_ply ?? r('ply_sheet', 'Ply')) : 0
   const transport = (it.trucks_3t ? it.trucks_3t * (it.adj_3t ?? r('truck_3t', '3t truck')) : 0) + (it.trucks_10t ? it.trucks_10t * (it.adj_10t ?? r('truck_10t', '10t truck')) : 0)
   const design = it.design_eng ? (it.design ?? r('design', 'Design')) + (it.eng_cert ?? r('eng_cert', 'Engineering certificate')) : 0
-  const total = labour + hire + containment + ply + transport + design + other
-  const weekly = wks ? hire / wks : 0
-  return { area, labour, install: labour * erectShare, dismantle: labour * (1 - erectShare), hire, design, transport, sundries: containment + ply,
-    ply, containment, other, total, weekly, mh, missing: [...new Set(missing)] }
+  const cost = labour + hire + containment + ply + transport + design + other
+  const f = sellFrom(1, est.margin)
+  const L = labour * f, H = hire * f
+  return { area, labour: L, install: L * erectShare, dismantle: L * (1 - erectShare), hire: H, design: design * f, transport: transport * f, sundries: (containment + ply) * f,
+    ply: ply * f, containment: containment * f, other: other * f, total: cost * f, weekly: wks ? H / wks : 0, mh, missing: [...new Set(missing)], cost }
 }
 
-export function crewCalc(crew: Record<string, number>, rates: Rates) {
+export function crewCalc(crew: Record<string, number>, costs: LabourCost[], agreement: string, marginPct: number) {
   const rows = CREW_ROLES.map(role => {
-    const x = rates[`crew:${role}`]
-    const sell = x?.rate ?? null, cost = x?.cost ?? null
+    const x = costs.find(c => c.agreement === agreement && c.classification === ROLE_CLASS[role])
+    const cost = x ? Number(x.cost_hr) : null, sell = cost == null ? null : sellFrom(cost, marginPct)
     return { role, n: crew[role] ?? 0, sell, cost, margin: sell && cost != null ? (sell - cost) / sell : null }
   })
   const people = rows.reduce((a, r) => a + r.n, 0)

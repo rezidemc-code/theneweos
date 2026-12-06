@@ -178,7 +178,30 @@ function RatesCard({ editor }: { editor: boolean }) {
             {ci.length === 0 && <tr><td colSpan={5} className="muted">No items on this card yet.</td></tr>}
           </tbody>
         </table>
+        {editor && <LabourCosts />}
       </div>
+    </div>
+  )
+}
+
+// Labour cost per hour by agreement (AV, 6 Dec 2026), read-only, from the scaffolder rates workbook.
+function LabourCosts() {
+  const rows = useQuery<{ agreement: string; agreement_name: string; classification: string; cost_hr: number; casual_cost_hr: number | null; period: string | null; flag: string | null }[]>(
+    () => supabase.from('labour_costs').select('agreement,agreement_name,classification,cost_hr,casual_cost_hr,period,flag').order('agreement'))
+  const CL = ['Basic Scaffolder', 'Intermediate Scaffolder', 'Advanced Scaffolder', 'Leading Hand', 'Supervisor']
+  const ags = [...new Map((rows.data ?? []).map(r => [r.agreement, r])).values()]
+  const cell = (a: string, c: string) => (rows.data ?? []).find(r => r.agreement === a && r.classification === c)
+  return (
+    <div style={{ padding: 18, borderTop: '1px solid var(--line)' }}>
+      <h3>Labour cost per hour, internal</h3>
+      <p className="muted small">From the scaffolder rates workbook. Permanent roster-blend cost. Estimates use these with the margin slider. Same for every project.</p>
+      <div style={{ overflowX: 'auto', marginTop: 8 }}><table className="small">
+        <thead><tr><th>Agreement</th>{CL.map(c => <th key={c} style={{ textAlign: 'right' }}>{c}</th>)}</tr></thead>
+        <tbody>{ags.map(a => <tr key={a.agreement}>
+          <td><b>{a.agreement_name}</b><div className="muted">{a.period}</div>{a.flag && <div className="t-warn">! {a.flag}</div>}</td>
+          {CL.map(c => { const x = cell(a.agreement, c); return <td key={c} className="num" style={{ textAlign: 'right' }}>{x ? money(Number(x.cost_hr)) : <span className="muted">-</span>}</td> })}
+        </tr>)}</tbody>
+      </table></div>
     </div>
   )
 }

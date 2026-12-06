@@ -156,3 +156,4 @@ textarea.field { font: inherit; line-height: 1.5 }
 @media print { .qb-bar { display: none } main { padding: 0 } .cd { padding: 0; max-width: none } }
 .btn:disabled, .chip:disabled { opacity: .45; cursor: not-allowed; box-shadow: none }
 .linkbtn { background: none; border: 0; padding: 0; min-height: 48px; color: inherit; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; font: inherit }
+.qb-barmargin { flex: 1; max-width: 360px }

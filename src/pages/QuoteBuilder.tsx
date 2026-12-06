@@ -4,7 +4,7 @@ import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
 import {
-  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, type Doc, type Item, JOB_TYPES, key, type ListLine, priceItem, type Rates, SUNDRY_TYPES,
+  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_MARGIN, type Doc, type Item, JOB_TYPES, key, type LabourCost, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
 } from '../lib/quoteCalc'
 import { ClientDocument } from '../components/ClientDocument'
 
@@ -50,6 +50,18 @@ function Txt({ label, value, onChange, disabled, type = 'text', placeholder }: {
   return <label className="small">{label}<input className="field" type={type} disabled={disabled} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} /></label>
 }
 
+function MarginSlider({ value, onChange, disabled, compact }: { value: number; onChange: (v: number) => void; disabled?: boolean; compact?: boolean }) {
+  return (
+    <label className="small" style={{ display: 'block' }}>{compact ? 'Margin' : 'Margin on sell'} <b className="num">{value}%</b>
+      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <button type="button" className="btn" disabled={disabled || value <= 0} onClick={() => onChange(Math.max(0, value - 1))} aria-label="Lower margin by 1%">−</button>
+        <input type="range" min={0} max={50} step={1} value={value} disabled={disabled} onChange={e => onChange(Number(e.target.value))} aria-label="Margin percent" style={{ flex: 1, minHeight: 48, accentColor: 'var(--acc)' }} />
+        <button type="button" className="btn" disabled={disabled || value >= 50} onClick={() => onChange(Math.min(50, value + 1))} aria-label="Raise margin by 1%">+</button>
+      </span>
+    </label>
+  )
+}
+
 /* ---------- builder ---------- */
 export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kind; quoteNo: string; projectId?: string; role: Role | null; me: Me }) {
   const isNew = quoteNo === 'new'
@@ -68,6 +80,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
     () => supabase.from('projects').select('id,job_no,name,client_id,client_division_id,sites(name,town)').order('job_no'), [tick])
   const crew = useQuery<{ id: string; name: string; classification: string }[]>(() => supabase.from('crew').select('id,name,classification').eq('active', true).order('name'))
   const cards = useQuery<{ id: string; client_id: string | null; project_id: string | null; is_standard: boolean; name: string }[]>(() => supabase.from('rate_cards').select('id,client_id,project_id,is_standard,name'))
+  const labourCosts = useQuery<LabourCost[]>(() => supabase.from('labour_costs').select('agreement,agreement_name,classification,cost_hr,casual_cost_hr,period,flag').order('agreement'))
   const cardItems = useQuery<{ card_id: string; code: string | null; rate: number | null; cost: number | null }[]>(() => supabase.from('rate_card_items').select('card_id,code,rate,cost'))
 
   useEffect(() => {
@@ -95,10 +108,16 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
       ?? all.find(c => !c.project_id && c.client_id && c.client_id === q.client_id) ?? all.find(c => c.is_standard)
   }, [cards.data, q.client_id, q.project_id])
   const rates: Rates = useMemo(() => {
+    // Layered (AV, 6 Dec 2026): standard card, then client card, then project card. A blank on a closer card falls back to the one below.
+    const all = cards.data ?? []
+    const layers = [all.find(c => c.is_standard), all.find(c => !c.project_id && c.client_id && c.client_id === q.client_id), q.project_id ? all.find(c => c.project_id === q.project_id) : undefined]
     const out: Rates = {}
-    for (const i of cardItems.data ?? []) if (i.card_id === card?.id && i.code) out[i.code] = { rate: i.rate == null ? null : Number(i.rate), cost: i.cost == null ? null : Number(i.cost) }
+    for (const c of layers) if (c) for (const i of cardItems.data ?? []) if (i.card_id === c.id && i.code) {
+      const prev = out[i.code] ?? { rate: null, cost: null }
+      out[i.code] = { rate: i.rate == null ? prev.rate : Number(i.rate), cost: i.cost == null ? prev.cost : Number(i.cost) }
+    }
     return out
-  }, [cardItems.data, card?.id])
+  }, [cardItems.data, cards.data, q.client_id, q.project_id])
 
   const mine = isNew || q.created_by === me.id
   const locked = !(editor || (role === 'supervisor' && kind === 'quick' && mine && ['quoting', 'submitted'].includes(q.status)))
@@ -109,8 +128,16 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const setDoc = (p: Partial<Doc>) => { setQ(x => ({ ...x, doc: { ...x.doc, ...p } })); setDirty(true) }
   const setItem = (k: string, p: Partial<Item>) => setDoc({ items: q.doc.items.map(i => (i.key === k ? { ...i, ...p } : i)) })
 
-  const priced = q.doc.items.map(i => priceItem(i, kind, rates))
-  const sundriesTotal = q.doc.sundries.reduce((a, s) => a + (s.amount ?? 0), 0)
+  const agreement = q.doc.agreement ?? DEFAULT_AGREEMENT
+  const margin = q.doc.margin ?? DEFAULT_MARGIN
+  const costs = labourCosts.data ?? []
+  const agreements = [...new Map(costs.map(c => [c.agreement, c])).values()]
+  const agreementRow = agreements.find(a => a.agreement === agreement)
+  const crewInfo = crewCalc(q.doc.crew, costs, agreement, margin)
+  const priced = q.doc.items.map(i => priceItem(i, kind, rates, { margin, crewCostHr: crewInfo.cost }))
+  const sundriesCost = q.doc.sundries.reduce((a, s) => a + (s.amount ?? 0), 0)
+  const sundriesTotal = kind === 'estimate' ? sellFrom(sundriesCost, margin) : sundriesCost
+  const costTotal = priced.reduce((a, p) => a + p.cost, 0) + (kind === 'estimate' ? sundriesCost : 0)
   const sum = (f: (p: typeof priced[number]) => number) => priced.reduce((a, p) => a + f(p), 0)
   const totals = {
     labour: sum(p => p.labour), hire: sum(p => p.hire), ply: sum(p => p.ply), containment: sum(p => p.containment), transport: sum(p => p.transport),
@@ -119,7 +146,6 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   }
   const total = sum(p => p.total) + sundriesTotal
   const missing = [...new Set(priced.flatMap(p => p.missing))]
-  const crewInfo = crewCalc(q.doc.crew, rates)
 
   const save = async (status?: string) => {
     if (!q.client_id) return setMsg({ ok: false, text: 'Choose the client first.' })
@@ -237,14 +263,25 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
               ))}
             </div>
             {editor && (
+              <div className="qb-grid" style={{ marginTop: 14, alignItems: 'end' }}>
+                <label className="small">Agreement, sets labour cost
+                  <select className="field" disabled={locked} value={agreement} onChange={e => setDoc({ agreement: e.target.value })}>
+                    {agreements.map(a => <option key={a.agreement} value={a.agreement}>{a.agreement_name}</option>)}
+                  </select></label>
+                <MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ margin: v })} />
+              </div>
+            )}
+            {editor && agreementRow && <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Labour cost from the rates workbook, {agreementRow.agreement_name}, {agreementRow.period}. Permanent roster-blend cost per hour.</p>}
+            {editor && agreementRow?.flag && <p className="small t-warn" style={{ marginTop: 4 }}>! {agreementRow.flag}</p>}
+            {editor && (
               <div style={{ marginTop: 14, overflowX: 'auto' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><h3>Rate calculator</h3>
                   <span className="pill num">avg charge-out {crewInfo.sell != null ? `${money(crewInfo.sell)}/hr` : '-'}</span></div>
                 <table className="small" style={{ marginTop: 6 }}>
                   <thead><tr><th>Role</th><th>Crew</th><th>Cost/hr</th><th>Sell/hr</th><th>Margin</th></tr></thead>
                   <tbody>{crewInfo.rows.map(r => (
-                    <tr key={r.role}><td>{r.role}</td><td className="num">{r.n}</td><td className="num">{r.cost == null ? <span className="t-warn">! not set</span> : money(r.cost)}</td>
-                      <td className="num">{r.sell == null ? <span className="t-warn">! not set</span> : money(r.sell)}</td><td className="num">{r.margin == null ? '-' : `${Math.round(r.margin * 100)}%`}</td></tr>))}</tbody>
+                    <tr key={r.role}><td>{r.role}</td><td className="num">{r.n}</td><td className="num">{r.cost == null ? <span className={r.n ? 't-warn' : 'muted'}>{r.n ? '! ' : ''}not in this agreement</span> : money(r.cost)}</td>
+                      <td className="num">{r.sell == null ? '-' : money(r.sell)}</td><td className="num">{r.margin == null ? '-' : `${Math.round(r.margin * 100)}%`}</td></tr>))}</tbody>
                 </table>
                 <p className="small" style={{ marginTop: 6 }}>Blended cost {crewInfo.cost != null ? `${money(crewInfo.cost)}/hr` : '-'} · Margin {crewInfo.margin != null ? `${Math.round(crewInfo.margin * 100)}%` : '-'} · Markup {crewInfo.markup ? `${crewInfo.markup.toFixed(2)}×` : '-'}</p>
               </div>
@@ -301,6 +338,15 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
                 <div><span>Sundries and other</span><b className="num" style={{ marginLeft: 'auto' }}>{money(totals.sundries)}</b></div>
                 <div><b>Total (ex GST)</b><b className="num" style={{ marginLeft: 'auto' }}>{money(total)}</b></div>
               </div>
+              {kind === 'estimate' && <>
+                <div className="grid g3" style={{ marginTop: 14 }}>
+                  <div><div className="kpi num">{money(costTotal)}</div><p className="muted small">Cost</p></div>
+                  <div><div className="kpi num">{money(total - costTotal)}</div><p className="muted small">Profit</p></div>
+                  <div><div className="kpi num">{margin}%</div><p className="muted small">Margin on sell · markup {(1 / (1 - margin / 100)).toFixed(2)}×</p></div>
+                </div>
+                <div style={{ marginTop: 10, maxWidth: 420 }}><MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ margin: v })} /></div>
+                <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Every line above is cost plus this margin. Costs come from the rates card cost column and the agreement's labour cost. Office only, never on the client document.</p>
+              </>}
             </Section>
           )}
 
@@ -324,6 +370,8 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
       {/* sticky total bar */}
       <div className="qb-bar">
         <div><p className="muted" style={{ fontSize: 12 }}>TOTAL EX GST</p><div className="num" style={{ font: '700 24px Jost, sans-serif' }}>{money(total)}</div></div>
+        {kind === 'estimate' && editor && <div className="qb-barmargin"><MarginSlider compact value={margin} disabled={locked} onChange={v => setDoc({ margin: v })} />
+          <p className="muted num" style={{ fontSize: 12 }}>Cost {money(costTotal)} · profit {money(total - costTotal)}</p></div>}
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn" disabled={needProject} onClick={() => setView('client')}>Client view</button>
           {!locked && (kind === 'quick' && (isNew || q.status === 'quoting')
@@ -426,7 +474,7 @@ function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }
                 <div><p className="small">Hire priced by</p><Seg label="Hire priced by" value={it.hire_by} options={['Area', 'Tonnage'] as const} disabled={locked} onChange={v => onChange({ hire_by: v })} /></div>
                 {it.hire_by === 'Tonnage' && <>
                   <Num label="Tonnes on hire" value={it.tonnes} disabled={locked} onChange={v => onChange({ tonnes: v })} />
-                  <Num label="Rate $/tonne/wk" prefix="$" value={it.tonne_rate} disabled={locked} onChange={v => onChange({ tonne_rate: v })} placeholder="Rates card" />
+                  <Num label="Rate $/tonne/wk" prefix="$" value={it.tonne_rate} disabled={locked} onChange={v => onChange({ tonne_rate: v })} placeholder={kind === 'estimate' ? 'Cost, rates card' : 'Rates card'} />
                 </>}
               </div>
               <div className="qb-grid" style={{ marginTop: 10 }}>
@@ -440,8 +488,8 @@ function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }
               <label className="qb-check"><input type="checkbox" disabled={locked} checked={it.design_eng} onChange={e => onChange({ design_eng: e.target.checked })} /> Design and engineering</label>
               {it.design_eng && (
                 <div className="qb-grid">
-                  <Num label="Scaffold design $" prefix="$" value={it.design} disabled={locked} onChange={v => onChange({ design: v })} placeholder="Rates card" />
-                  <Num label="Engineering cert $" prefix="$" value={it.eng_cert} disabled={locked} onChange={v => onChange({ eng_cert: v })} placeholder="Rates card" />
+                  <Num label="Scaffold design $" prefix="$" value={it.design} disabled={locked} onChange={v => onChange({ design: v })} placeholder={kind === 'estimate' ? 'Cost, rates card' : 'Rates card'} />
+                  <Num label="Engineering cert $" prefix="$" value={it.eng_cert} disabled={locked} onChange={v => onChange({ eng_cert: v })} placeholder={kind === 'estimate' ? 'Cost, rates card' : 'Rates card'} />
                 </div>
               )}
               <details className="qb-details" open={!!(it.erect_mh || it.dismantle_mh)}>
@@ -449,18 +497,18 @@ function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }
                 <div className="qb-grid">
                   <Num label="Erect MH" value={it.erect_mh} disabled={locked} onChange={v => onChange({ erect_mh: v })} />
                   <Num label="Dismantle MH" value={it.dismantle_mh} disabled={locked} onChange={v => onChange({ dismantle_mh: v })} />
-                  <Num label="Rate $/hr" prefix="$" value={it.mh_rate} disabled={locked} onChange={v => onChange({ mh_rate: v })} placeholder="Rates card" />
+                  <Num label="Cost $/hr" prefix="$" value={it.mh_rate} disabled={locked} onChange={v => onChange({ mh_rate: v })} placeholder="Crew blended cost" />
                 </div>
                 <div style={{ marginTop: 8 }}><Seg label="Man-hours labour" value={it.mh_mode} options={['Greater of', 'Add to m²', 'Replace m²'] as const} disabled={locked} onChange={v => onChange({ mh_mode: v })} /></div>
-                <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>{it.mh_mode === 'Greater of' ? 'Uses the greater of the man-hour labour (hours × rate) and the m² labour.' : it.mh_mode === 'Add to m²' ? 'Adds man-hour labour on top of the m² labour.' : 'Man-hour labour replaces the m² labour for this item.'}</p>
+                <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>{it.mh_mode === 'Greater of' ? 'Uses the greater of the man-hour labour (hours × crew cost) and the m² labour.' : it.mh_mode === 'Add to m²' ? 'Adds man-hour labour on top of the m² labour.' : 'Man-hour labour replaces the m² labour for this item.'}</p>
                 {!(it.erect_mh || it.dismantle_mh) && <Num label="Erect share of labour %" value={it.erect_share} disabled={locked} onChange={v => onChange({ erect_share: v ?? 50 })} hint="Splits labour into install and dismantle on the client schedule when no man-hours are entered." />}
               </details>
               {editor && (
                 <details className="qb-details">
                   <summary>Adjust rates (optional) · {[it.adj_labour_m2, it.adj_3t, it.adj_10t, it.adj_ply].some(v => v != null) ? 'modified' : 'standard'}</summary>
-                  <p className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Leave blank to use the rates card. A value here overrides it for this item only.</p>
+                  <p className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Costs, before margin. Leave blank to use the rates card cost. A value here overrides it for this item only.</p>
                   <div className="qb-grid">
-                    <Num label="Labour $ per m²" prefix="$" value={it.adj_labour_m2} onChange={v => onChange({ adj_labour_m2: v })} />
+                    <Num label="Labour cost $ per m²" prefix="$" value={it.adj_labour_m2} onChange={v => onChange({ adj_labour_m2: v })} />
                     <Num label="3t truck $" prefix="$" value={it.adj_3t} onChange={v => onChange({ adj_3t: v })} />
                     <Num label="10t truck $" prefix="$" value={it.adj_10t} onChange={v => onChange({ adj_10t: v })} />
                     <Num label="Ply $/sheet" prefix="$" value={it.adj_ply} onChange={v => onChange({ adj_ply: v })} />
