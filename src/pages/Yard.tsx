@@ -1,5 +1,6 @@
 import { InspectionRuns } from '../components/Runs'
 import { OnboardingImport } from '../components/OnboardingImport'
+import { Schedule } from '../components/Schedule'
 import { useMemo, useRef, useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
@@ -603,76 +604,16 @@ export function PlannerPage({ sub, role }: { sub?: string; role: Role | null }) 
   const crew = sub === 'crew', runs = sub === 'inspections'
   return (
     <main>
-      <div className="head"><div><h1>Planner</h1><p className="muted small">Who is on which job each day. Crew come from the crew register.</p></div></div>
+      <div className="head"><div><h1>Planner</h1><p className="muted small">Who is on which job each day, laid out like the HR schedule. Crew come from the crew register.</p></div></div>
       <div className="chips" role="tablist" style={{ marginBottom: 16 }}>
         {[['', 'Week'], ['inspections', 'Inspection runs'], ['crew', 'Crew register']].map(([k, l]) => <a key={k} role="tab" aria-selected={(sub ?? '') === k} className={`chip ${(sub ?? '') === k ? 'on' : ''}`} href={`#/planner${k ? '/' + k : ''}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }}>{l}</a>)}
       </div>
-      {crew ? <Crew role={role} /> : runs ? <InspectionRuns role={role} /> : <Planner role={role} />}
+      {crew ? <Crew role={role} /> : runs ? <InspectionRuns role={role} /> : <Schedule role={role} />}
     </main>
   )
 }
 
 interface CrewRow { id: string; name: string; classification: string; phone: string | null; active: boolean; onboarding_id?: string | null; email?: string | null }
-interface Assign { id: string; crew_id: string; project_id: string | null; day: string; note: string | null }
-const monday = (d: Date) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x }
-const iso = (d: Date) => d.toLocaleDateString('en-CA')
-
-function Planner({ role }: { role: Role | null }) {
-  const [start, setStart] = useState(() => monday(new Date()))
-  const [tick, setTick] = useState(0)
-  const [msg, setMsg] = useState<string | null>(null)
-  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d })
-  const crew = useQuery<CrewRow[]>(() => supabase.from('crew').select('*').eq('active', true).order('name'), [tick])
-  const plan = useQuery<Assign[]>(() => supabase.from('planner_assignments').select('*').gte('day', iso(days[0])).lte('day', iso(days[6])), [iso(start), tick])
-  const projects = useProjects()
-  const live = (projects.data ?? []).filter(p => !['complete', 'lost'].includes(p.status))
-  const can = isOffice(role)
-  const at = (c: string, d: string) => (plan.data ?? []).find(a => a.crew_id === c && a.day === d)
-  const setCell = async (c: string, d: string, pid: string) => {
-    const cur = at(c, d)
-    const e = !pid ? (cur ? await supabase.from('planner_assignments').delete().eq('id', cur.id) : { error: null })
-      : await supabase.from('planner_assignments').upsert({ crew_id: c, day: d, project_id: pid }, { onConflict: 'crew_id,day' })
-    setMsg(e.error ? `✕ ${e.error.message}` : null); setTick(t => t + 1)
-  }
-  const shift = (n: number) => { const d = new Date(start); d.setDate(d.getDate() + n); setStart(d) }
-  const pjob = (id: string | null) => live.find(p => p.id === id) ?? projects.data?.find(p => p.id === id)
-  const exportRows = () => [['Crew', 'Classification', ...days.map(d => d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }))],
-    ...(crew.data ?? []).map(c => [c.name, c.classification, ...days.map(d => { const a = at(c.id, iso(d)); const p = a ? pjob(a.project_id) : null; return p ? `${p.job_no} ${p.name}` : '' })])]
-  const perJob = new Map<string, number>()
-  for (const a of plan.data ?? []) if (a.project_id) perJob.set(a.project_id, (perJob.get(a.project_id) ?? 0) + 1)
-
-  return <>
-    <div className="head" style={{ marginBottom: 10 }}>
-      <div className="chips">
-        <button className="btn" onClick={() => shift(-7)} aria-label="Previous week">←</button>
-        <button className="btn" onClick={() => setStart(monday(new Date()))}>This week</button>
-        <button className="btn" onClick={() => shift(7)} aria-label="Next week">→</button>
-        <span className="pill">Week of {days[0].toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
-      </div>
-      <div className="chips">
-        <button className="btn" onClick={async () => save(await xlsx('Planner', exportRows()), `ETA planner week of ${iso(days[0])}.xlsx`)}>⇩ Excel</button>
-        <button className="btn" onClick={() => save(csv(exportRows()), `ETA planner week of ${iso(days[0])}.csv`)}>⇩ CSV</button>
-      </div>
-    </div>
-    {msg && <p className="small t-bad" role="alert">{msg}</p>}
-    {!can && <p className="muted small" style={{ marginBottom: 8 }}>Management and contract admin set the planner. You can view it.</p>}
-    <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
-      <table>
-        <thead><tr><th>Crew</th>{days.map(d => <th key={iso(d)} className={iso(d) === today() ? 't-ok' : ''}>{d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' })}</th>)}</tr></thead>
-        <tbody>{(crew.data ?? []).map(c => <tr key={c.id}>
-          <td style={{ whiteSpace: 'nowrap' }}><b>{c.name}</b><div className="muted small">{c.classification}</div></td>
-          {days.map(d => { const a = at(c.id, iso(d)); const p = a ? pjob(a.project_id) : null
-            return <td key={iso(d)} style={{ minWidth: 130 }}>{can
-              ? <select className="field small" style={{ marginTop: 0 }} aria-label={`${c.name} ${d.toLocaleDateString('en-AU')}`} value={a?.project_id ?? ''} onChange={e => setCell(c.id, iso(d), e.target.value)}>
-                  <option value="">Free</option>{live.map(p => <option key={p.id} value={p.id}>{p.job_no} {p.name}</option>)}</select>
-              : <span className="small">{p ? `${p.job_no} ${p.name}` : <span className="muted">Free</span>}</span>}</td> })}
-        </tr>)}</tbody>
-      </table>
-    </div>
-    {perJob.size > 0 && <div className="card" style={{ marginTop: 16 }}><h2>Crew days this week by job</h2>
-      <div className="list small" style={{ marginTop: 8 }}>{[...perJob].sort((a, b) => b[1] - a[1]).map(([id, n]) => { const p = pjob(id); return <div key={id}><b className="num">{n}</b><span>{p ? <a href={`#/project/${p.job_no}`}>{p.job_no} {p.name}</a> : 'Job'}</span></div> })}</div></div>}
-  </>
-}
 
 // ---------------------------------------------------------------- crew register
 function Crew({ role }: { role: Role | null }) {
