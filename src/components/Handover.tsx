@@ -7,6 +7,7 @@ import { go } from '../lib/route'
 import { canAct } from './TagActions'
 import { JOB_TYPES } from '../lib/quoteCalc'
 import { TagGroups } from './TagRows'
+import { SharePdf } from './SharePdf'
 
 // Tags start from the project (AV, 6 Dec 2026): allocate a tag, then hand it over with a certificate,
 // and print the whole project's handover pack. The system never signs: signature lines print blank.
@@ -354,6 +355,7 @@ function SendToClient({ pr, tagNo, me }: { pr: Proj; tagNo?: string; me: Me }) {
         <div className="chips">
           <button className="btn primary" disabled={!!busy} onClick={send}>{busy === 'send' ? 'Making the PDF…' : '✉ Send to client'}</button>
           <button className="btn" disabled={!!busy} onClick={savePdf}>{busy === 'pdf' ? 'Making the PDF…' : '⇩ Save PDF'}</button>
+          <SharePdf className="phone" pick=".hp-page" name={file} title={what} text={`${what} - ${pr.name}`} what={what} projectId={pr.id} />
         </div>
       </div>
       {msg && <p className={`small ${msg.tone}`} role="status" style={{ marginTop: 8 }}>{msg.tone === 't-ok' ? '✓' : '✕'} {msg.text}</p>}
