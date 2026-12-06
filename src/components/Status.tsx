@@ -90,7 +90,7 @@ export function SyncChip({ userId }: { userId: string }) {
   return (
     <span style={{ position: 'relative' }}>
       <button className={`status sync-chip ${tone}`} aria-live="polite" aria-expanded={open} onClick={() => setOpen(o => !o)} title={detail}>
-        <span aria-hidden="true">{icon}</span>{word}{at && <span className="sync-long">{at}</span>}
+        <span aria-hidden="true">{icon}</span>{word}{at && <span className="sync-long">{at.trim()}</span>}
       </button>
       {open && <span className="sync-pop card small" role="status">
         {detail}
