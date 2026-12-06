@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ClashError, guardedUpdate } from '../lib/safe'
 import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
@@ -16,7 +17,7 @@ interface Me { id: string; name: string }
 interface Q {
   id?: string; quote_no?: string; kind: Kind; status: string; title: string; scope: string | null; client_id: string | null; client_division_id: string | null
   project_id: string | null; revision: string; discipline: 'Scaffolding' | 'Ropes'; rate_profile: 'Metro' | 'Regional'; valid_days: number
-  created_by?: string | null; created_by_name?: string | null; sent_on?: string | null; created_at?: string; is_variation?: boolean; doc: Doc
+  created_by?: string | null; created_by_name?: string | null; sent_on?: string | null; created_at?: string; updated_at?: string; is_variation?: boolean; doc: Doc
 }
 const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
 const STATUS: Record<string, string> = { quoting: 'Draft', office_review: 'With the office', submitted: 'Submitted', won: 'Won', lost: 'Lost', on_hold: 'On hold' }
@@ -98,7 +99,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const [tick, setTick] = useState(0)
 
   const clients = useQuery<{ id: string; name: string }[]>(() => supabase.from('clients').select('id,name').order('name'))
-  const divisions = useQuery<{ id: string; client_id: string; name: string }[]>(() => supabase.from('client_divisions').select('id,client_id,name').order('name'), [tick])
+  const divisions = useQuery<{ id: string; client_id: string; name: string }[]>(() => supabase.from('client_divisions').select('id,client_id,name').is('deleted_at', null).order('name'), [tick])
   const projects = useQuery<{ id: string; job_no: string; name: string; client_id: string; client_division_id: string | null; sites: { name: string; town: string } | null }[]>(
     () => supabase.from('projects').select('id,job_no,name,client_id,client_division_id,sites(name,town)').order('job_no'), [tick])
   const crew = useQuery<{ id: string; name: string; classification: string }[]>(() => supabase.from('crew').select('id,name,classification').eq('active', true).order('name'))
@@ -107,7 +108,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const estimatorId = q.created_by ?? me.id
   const estimator = useQuery<{ email: string; phone: string | null }>(() => supabase.from('profiles').select('email,phone').eq('id', estimatorId).single(), [estimatorId, phoneTick])
   const labourCosts = useQuery<LabourCost[]>(() => supabase.from('labour_costs').select('agreement,agreement_name,classification,cost_hr,casual_cost_hr,period,flag').order('agreement'))
-  const cardItems = useQuery<{ card_id: string; code: string | null; rate: number | null; cost: number | null }[]>(() => supabase.from('rate_card_items').select('card_id,code,rate,cost'))
+  const cardItems = useQuery<{ card_id: string; code: string | null; rate: number | null; cost: number | null }[]>(() => supabase.from('rate_card_items').select('card_id,code,rate,cost').is('deleted_at', null))
 
   useEffect(() => {
     if (isNew) return
@@ -171,7 +172,8 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const total = sum(p => p.total) + sundriesTotal
   const missing = [...new Set(priced.flatMap(p => p.missing))]
 
-  const save = async (status?: string) => {
+  const [clash, setClash] = useState<{ e: ClashError; status?: string } | null>(null)
+  const save = async (status?: string, force = false) => {
     if (!q.client_id) return setMsg({ ok: false, text: 'Choose the client first.' })
     if (!q.project_id) return setMsg({ ok: false, text: 'This quote needs a project. Pick one or create it first.' })
     if (!q.title.trim()) return setMsg({ ok: false, text: 'Give the quote a short title (main works).' })
@@ -183,7 +185,18 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
       ...(status === 'submitted' && !q.sent_on ? { sent_on: new Date().toLocaleDateString('en-CA') } : {}),
       ...(isNew ? { created_by_name: me.name } : {}),
     }
-    const res = isNew ? await supabase.from('quotes').insert(body).select('*').single() : await supabase.from('quotes').update(body).eq('id', q.id!).select('*').single()
+    let res: { data: (Q & { quote_no: string }) | null; error: { message: string } | null }
+    if (isNew) res = await supabase.from('quotes').insert(body).select('*').single()
+    else {
+      // Saves only if nobody changed this quote since it was opened (AV, 6 Dec 2026)
+      try { res = { data: await guardedUpdate<Q & { quote_no: string }>('quotes', q.id!, q.updated_at, body, { force }), error: null } }
+      catch (e) {
+        setBusy(false)
+        if (e instanceof ClashError) { setClash({ e, status }); return }
+        res = { data: null, error: { message: e instanceof Error ? e.message : String(e) } }
+      }
+    }
+    setClash(null)
     setBusy(false)
     if (res.error || !res.data) return setMsg({ ok: false, text: res.error?.message ?? 'Could not save.' })
     setQ(x => ({ ...x, ...res.data, doc: x.doc })); setDirty(false)
@@ -214,6 +227,14 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
         </div>
       </div>
       {q.status === 'office_review' && <div className="card t-warn" role="status" style={{ marginBottom: 12 }}>! {editor ? `Sent in by ${q.created_by_name ?? 'a supervisor'} for office approval. Check it, edit if needed, then send it to the client below.` : 'With the office for approval. The office sends it to the client or edits it.'}</div>}
+      {clash && <div className="card t-warn" role="alert" style={{ marginBottom: 12 }}>
+        <p><b>! Not saved yet.</b> {clash.e.message}</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <button className="btn primary" onClick={() => location.reload()}>Load their version (your edits here are dropped)</button>
+          <button className="btn" onClick={() => save(clash.status, true)}>Save mine over theirs</button>
+        </div>
+        <p className="small muted" style={{ marginTop: 6 }}>Their version is kept in the change history either way.</p>
+      </div>}
       {msg && <div className={`card ${msg.ok ? 't-ok' : 't-bad'}`} role="status" style={{ marginBottom: 12 }}>{msg.ok ? '✓' : '✕'} {msg.text}</div>}
       {missing.length > 0 && <div className="card t-warn" style={{ marginBottom: 12 }}>! {missing.length} rate{missing.length === 1 ? '' : 's'} not set on the {card?.name ?? 'rates card'}: {missing.join(', ')}. Those parts price at $0. <a href="#/quotes/rates"><u>Open the rates card</u></a>. Office only, not on the client document.</div>}
 

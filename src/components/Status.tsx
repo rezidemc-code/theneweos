@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useUploadProgress } from '../lib/photo'
 import { syncOutbox, useOutbox } from '../lib/outbox'
+import { clearSyncError, useSync } from '../lib/sync'
 import { TAG_STATUS } from '../lib/format'
 import type { TagStatus } from '../lib/supabase'
 
@@ -52,11 +53,50 @@ export function OfflineBar({ userId }: { userId: string }) {
       <span aria-hidden="true">{online ? '⏳' : '⚠'}</span>
       <span>
         {!online && <b>No signal. </b>}
-        {!online && 'Showing what this phone saved last. Checks you finish are kept here and sent when signal returns. New tag numbers need signal: call your supervisor. '}
-        {n > 0 && <b className="num">{n} check{n === 1 ? '' : 's'} waiting to send{online ? '…' : '.'}</b>}
+        {!online && 'Showing what this phone saved last. Tag checks, pre-starts, Take 5s, work records and site deliveries you finish are kept here and sent when signal returns. New tag numbers need signal: call your supervisor. '}
+        {n > 0 && <b className="num">{n} waiting to send{online ? '…' : '.'}</b>}
         {online && failed.length > 0 && <span className="t-bad"> Last try failed: {failed[0].lastError}</span>}
       </span>
       {online && n > 0 && <button className="btn" onClick={() => syncOutbox(userId)}>Send now</button>}
     </div>
+  )
+}
+
+// Saved / Saving / Offline chip on every screen (AV, 6 Dec 2026). A failed save turns it red and says why.
+export function SyncChip({ userId }: { userId: string }) {
+  const s = useSync()
+  const waiting = useOutbox(userId)
+  const [online, setOnline] = useState(navigator.onLine)
+  const [open, setOpen] = useState(false)
+  const [, setNow] = useState(0)
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false), t = setInterval(() => setNow(Date.now()), 30000)
+    addEventListener('online', on); addEventListener('offline', off)
+    return () => { removeEventListener('online', on); removeEventListener('offline', off); clearInterval(t) }
+  }, [])
+  const n = waiting.length
+  const stuck = waiting.find(w => w.lastError)
+  const [tone, icon, word] = !online ? ['t-warn', '⚠', n ? `Offline · ${n} waiting` : 'Offline']
+    : s.error ? ['t-bad', '✕', 'Not saved']
+    : s.inflight > 0 ? ['t-info', '⏳', 'Saving…']
+    : n > 0 ? ['t-warn', '⏳', `${n} waiting to send`]
+    : ['t-ok', '✓', s.savedAt ? `Saved ${new Date(s.savedAt).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}` : 'Up to date']
+  const detail = !online ? 'No signal. What you finish is kept on this phone and sends when signal returns.'
+    : s.error ? `Your last change did not save: ${s.error.msg}. Check it and try again.`
+    : n > 0 ? `${n} saved on this phone, sending now.${stuck ? ` Last try: ${stuck.lastError}` : ''}`
+    : 'Everything you changed is saved to EOS.'
+  return (
+    <span style={{ position: 'relative' }}>
+      <button className={`status sync-chip ${tone}`} aria-live="polite" aria-expanded={open} onClick={() => setOpen(o => !o)} title={detail}>
+        <span aria-hidden="true">{icon}</span>{word}
+      </button>
+      {open && <span className="sync-pop card small" role="status">
+        {detail}
+        <span style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+          {online && n > 0 && <button className="btn" onClick={() => syncOutbox(userId)}>Send now</button>}
+          {s.error && <button className="btn" onClick={() => { clearSyncError(); setOpen(false) }}>OK</button>}
+        </span>
+      </span>}
+    </span>
   )
 }

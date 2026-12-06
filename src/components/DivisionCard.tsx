@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { removeRow } from '../lib/safe'
 import { useQuery } from '../lib/useQuery'
 import { day } from '../lib/format'
 import { Spark } from './Charts'
@@ -23,8 +24,8 @@ export function DivisionCard({ div, projectCount, canEdit, canFeedback, me, onRe
   const [rating, setRating] = useState<number | null>(null)
   const [note, setNote] = useState('')
 
-  const contacts = useQuery<Contact[]>(() => supabase.from('division_contacts').select('*').eq('division_id', div.id).order('is_current', { ascending: false }).order('name'), [div.id, tick])
-  const fb = useQuery<Feedback[]>(() => supabase.from('division_feedback').select('*').eq('division_id', div.id).order('created_at', { ascending: false }), [div.id, tick])
+  const contacts = useQuery<Contact[]>(() => supabase.from('division_contacts').select('*').is('deleted_at', null).eq('division_id', div.id).order('is_current', { ascending: false }).order('name'), [div.id, tick])
+  const fb = useQuery<Feedback[]>(() => supabase.from('division_feedback').select('*').is('deleted_at', null).eq('division_id', div.id).order('created_at', { ascending: false }), [div.id, tick])
 
   const err = (e: { message: string } | null) => { setMsg(e ? e.message : null); if (!e) refresh(); return !e }
 
@@ -41,7 +42,7 @@ export function DivisionCard({ div, projectCount, canEdit, canFeedback, me, onRe
     if (a.error) return err(a.error)
     err((await supabase.from('division_contacts').update({ is_current: true }).eq('id', id)).error)
   }
-  const removeContact = async (id: string) => err((await supabase.from('division_contacts').delete().eq('id', id)).error)
+  const removeContact = async (id: string) => err((await removeRow('division_contacts', id, { is_current: false })).error)
   const addFeedback = async () => {
     if (!rating) return
     const ok = err((await supabase.from('division_feedback').insert({ division_id: div.id, rating, note: note.trim() || null, author_name: me.name })).error)
@@ -125,7 +126,7 @@ export function DivisionCard({ div, projectCount, canEdit, canFeedback, me, onRe
               <div key={f.id} style={{ alignItems: 'flex-start' }}>
                 <span className={`status num ${tone(f.rating)}`} style={{ minWidth: 58, justifyContent: 'center' }}>{f.rating}/10</span>
                 <div style={{ flex: 1 }}>{f.note ?? <span className="muted">No note</span>}<div className="muted">{f.author_name ?? 'Unknown'} · {day(f.created_at)}</div></div>
-                {f.author_id === me.id && <button className="btn" style={{ minHeight: 40 }} onClick={async () => err((await supabase.from('division_feedback').delete().eq('id', f.id)).error)} aria-label="Delete this feedback">✕</button>}
+                {f.author_id === me.id && <button className="btn" style={{ minHeight: 40 }} onClick={async () => err((await removeRow('division_feedback', f.id)).error)} aria-label="Remove this feedback">✕</button>}
               </div>
             ))}
             {list.length === 0 && <div className="muted">No feedback yet.</div>}

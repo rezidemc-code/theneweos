@@ -118,7 +118,7 @@ function AddProject({ role, jobNos, onDone }: { role: Role | null; jobNos: strin
   const editor = isEditor(role)
   const next = String(Math.max(0, ...jobNos.map(j => parseInt(j, 10)).filter(n => !isNaN(n))) + 1)
   const clients = useQuery<{ id: string; name: string }[]>(() => supabase.from('clients').select('id,name').order('name'))
-  const divisions = useQuery<{ id: string; client_id: string; name: string }[]>(() => supabase.from('client_divisions').select('id,client_id,name').order('name'))
+  const divisions = useQuery<{ id: string; client_id: string; name: string }[]>(() => supabase.from('client_divisions').select('id,client_id,name').is('deleted_at', null).order('name'))
   const sites = useQuery<{ id: string; client_id: string; name: string; town: string }[]>(() => supabase.from('sites').select('id,client_id,name,town').order('name'))
   const [f, setF] = useState({ client_id: '', client_division_id: '', job_no: '', name: '', site_id: '', site_name: '', site_town: '', site_region: 'Metro', status: 'lead', handover_due: '' })
   const [err, setErr] = useState<string | null>(null)

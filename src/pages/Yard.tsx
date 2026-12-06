@@ -2,6 +2,7 @@ import { InspectionRuns } from '../components/Runs'
 import { OnboardingImport } from '../components/OnboardingImport'
 import { Schedule } from '../components/Schedule'
 import { useMemo, useRef, useState } from 'react'
+import { sendOrQueue } from '../lib/outbox'
 import { supabase, type Role } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { ago, day } from '../lib/format'
@@ -325,8 +326,18 @@ function RequestPage({ refNo, role, me }: { refNo: string; role: Role | null; me
     await stockMove(-1, qtyOut); move('en_route', { dispatched_at: new Date().toISOString() }, 'dispatched')
   }}>Dispatch {loads.length ? `${loads.length} load${loads.length === 1 ? '' : 's'}` : ''}</button>)
   if (r.status === 'en_route' && r.kind === 'order' && (isYard(role) || role === 'supervisor')) actions.push(<button key="r" className="btn primary" disabled={busy} onClick={async () => {
-    for (const ld of loads) await supabase.from('dispatch_loads').update({ delivered_at: new Date().toISOString() }).eq('id', ld.id!)
-    move('delivered', { delivered_at: new Date().toISOString() })
+    // Signed on site, often with no signal: the docket waits on this phone and sends by itself (AV, 6 Dec 2026)
+    const at = new Date().toISOString()
+    setBusy(true); setMsg(null)
+    try {
+      const sent = await sendOrQueue(me.id, { label: `${r.ref} delivered to site`, steps: [
+        ...loads.map(ld => ({ table: 'dispatch_loads', update: { delivered_at: at }, eq: { id: ld.id! } })),
+        { table: 'material_requests', update: { status: 'delivered', delivered_at: at }, eq: { id: r.id } },
+        { table: 'events', insert: { project_id: r.project_id, kind: 'yard', tone: 'ok', title: `${r.ref} delivered`, detail: `by ${me.name}`, at } },
+      ] })
+      setBusy(false)
+      if (sent) setTick(t => t + 1); else ok('No signal: delivery saved on this phone with the time you pressed it. It sends by itself when signal returns.')
+    } catch (e) { setBusy(false); bad(e instanceof Error ? e.message : String(e)) }
   }}>Delivered to site</button>)
   if (r.kind !== 'order' && (r.status === 'requested' || r.status === 'approved') && (isYard(role) || role === 'supervisor')) actions.push(<button key="c" className="btn primary" disabled={busy} onClick={() => move('en_route', { dispatched_at: new Date().toISOString() }, r.kind === 'return' ? 'collected from site' : 'moving')}>{r.kind === 'return' ? 'Collected from site' : 'Material moving'}</button>)
   if (r.kind === 'return' && r.status === 'en_route' && isYard(role)) actions.push(<button key="y" className="btn primary" disabled={busy} onClick={async () => { const e = await saveQty(); if (e) return bad(e); const fresh = lines.map(l => ({ ...l, qty_returned: edit[l.id!] ?? l.qty_returned })); await stockMove(1, l => qtyBack(fresh.find(x => x.id === l.id) ?? l)); move('delivered', { delivered_at: new Date().toISOString() }) }}>Counted in at yard</button>)

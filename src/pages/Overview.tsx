@@ -54,7 +54,7 @@ function useToday() {
   const latest = useQuery<{ title: string; detail: string | null; tone: string; at: string }[]>(() => supabase.from('events').select('title,detail,tone,at').gte('at', from).order('at', { ascending: false }).limit(1), [from, tick])
   const pendingVars = useQuery<{ quote_no: string; total: number | null }[]>(() => supabase.from('quotes').select('quote_no,total').eq('is_variation', true).eq('status', 'submitted'), [tick])
   const pendingReqs = useQuery<{ ref: string }[]>(() => supabase.from('material_requests').select('ref').eq('status', 'requested'), [tick])
-  const plan = useQuery<{ project_id: string; crew_id: string }[]>(() => supabase.from('planner_assignments').select('project_id,crew_id').eq('day', today), [today, tick])
+  const plan = useQuery<{ project_id: string; crew_id: string }[]>(() => supabase.from('planner_assignments').select('project_id,crew_id').is('deleted_at', null).eq('day', today), [today, tick])
   const safety = useQuery<{ ref: string; kind: string; project_id: string | null; title: string; detail: string | null; status: string; occurred_at: string | null; raised_at: string; data: Record<string, unknown> | null }[]>(
     () => supabase.from('safety_items').select('ref,kind,project_id,title,detail,status,occurred_at,raised_at,data').or(`raised_at.gte.${from},occurred_at.gte.${from}`), [from, tick])
   const tags = useQuery<{ id: string; tag_no: string; project_id: string; location: string | null; status: string; status_note: string | null; next_inspection_due: string | null }[]>(
@@ -62,7 +62,7 @@ function useToday() {
   const insp = useQuery<{ tag_id: string; result: string; inspected_at: string }[]>(() => supabase.from('inspections').select('tag_id,result,inspected_at').gte('inspected_at', from), [from, tick])
   const loads = useQuery<{ id: string; load_no: number; truck: string; mass_kg: number; driver_name: string | null; deliver_on: string | null; deliver_time: string | null; dispatched_at: string | null; delivered_at: string | null; material_requests: { project_id: string; ref: string; kind: string } | null }[]>(
     () => supabase.from('dispatch_loads').select('id,load_no,truck,mass_kg,driver_name,deliver_on,deliver_time,dispatched_at,delivered_at,material_requests(project_id,ref,kind)').or(`deliver_on.eq.${today},dispatched_at.gte.${from},delivered_at.gte.${from}`), [today, tick])
-  const work = useQuery<{ project_id: string; priced: boolean; value: number | null; hours: number | null; worked_on: string | null }[]>(() => supabase.from('work_records').select('project_id,priced,value,hours,worked_on'), [tick])
+  const work = useQuery<{ project_id: string; priced: boolean; value: number | null; hours: number | null; worked_on: string | null }[]>(() => supabase.from('work_records').select('project_id,priced,value,hours,worked_on').is('deleted_at', null), [tick])
 
   const loading = projects.loading || plan.loading || safety.loading || tags.loading
   const err = projects.error || plan.error || safety.error || tags.error || insp.error || loads.error || work.error

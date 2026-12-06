@@ -16,7 +16,7 @@ export function ProjectHse({ project, role, me }: { project: { id: string; job_n
   const [tick, setTick] = useState(0)
   const items = useQuery<Item[]>(() => supabase.from('safety_items').select('id,ref,kind,title,status,risk,raised_by_name,raised_at,occurred_at').eq('project_id', project.id).order('raised_at', { ascending: false }), [project.id])
   const acts = useQuery<{ id: string; status: string; due_on: string | null; safety_items: { project_id: string } }[]>(() => supabase.from('corrective_actions').select('id,status,due_on,safety_items!inner(project_id)').eq('safety_items.project_id', project.id), [project.id])
-  const docs = useQuery<Doc[]>(() => supabase.from('project_documents').select('*').eq('project_id', project.id).not('category', 'is', null).order('created_at', { ascending: false }), [project.id, tick])
+  const docs = useQuery<Doc[]>(() => supabase.from('project_documents').select('*').is('deleted_at', null).eq('project_id', project.id).not('category', 'is', null).order('created_at', { ascending: false }), [project.id, tick])
   const [cat, setCat] = useState('SWMS')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)

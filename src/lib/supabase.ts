@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
+import { trackedFetch } from './sync'
 
 // Publishable key only. Row level security in the database decides what each role can see.
 const url = import.meta.env.VITE_SUPABASE_URL ?? 'https://yegyodadhqkxvzfpxggb.supabase.co'
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_znG8y9IWuBlLiTlwP7OMEA_Xj61K6W3'
 
-export const supabase = createClient(url, key)
+export const supabase = createClient(url, key, { global: { fetch: trackedFetch } })
 
 export type Role = 'admin' | 'management' | 'contract_admin' | 'supervisor' | 'yard' | 'client'
 export type TagStatus =

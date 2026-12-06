@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { supabase, type Role, type Tag } from '../lib/supabase'
 import { go } from '../lib/route'
 import { DraftBar, useDraft } from './Draft'
-import { extOf, uploadAll } from '../lib/photo'
+import { capPhotos, extOf, MAX_PHOTOS, openStoredPhoto, uploadAll } from '../lib/photo'
 import { enqueueTag } from '../lib/outbox'
 
 export type Action = 'initial' | 'reinspect' | 'dismantle' | 'out-of-service'
@@ -48,11 +48,12 @@ function Q({ n, text, children }: { n: number; text: string; children: React.Rea
 
 export function Photos({ files, setFiles }: { files: File[]; setFiles: (f: File[]) => void }) {
   const ref = useRef<HTMLInputElement>(null)
+  const [capNote, setCapNote] = useState<string | null>(null)
   return (
     <div style={{ padding: '14px 0', borderTop: '1px solid var(--line)' }}>
       <p style={{ fontWeight: 700, marginBottom: 8 }}>Photos <span className="muted small">(at least one)</span></p>
       <input ref={ref} type="file" accept="image/*" capture="environment" multiple hidden aria-label="Add photos"
-        onChange={e => { setFiles([...files, ...Array.from(e.target.files ?? [])]); if (ref.current) ref.current.value = '' }} />
+        onChange={e => { const [next, note] = capPhotos(files, Array.from(e.target.files ?? [])); setFiles(next); setCapNote(note); if (ref.current) ref.current.value = '' }} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {files.map((f, i) => (
           <div key={i} style={{ position: 'relative' }}>
@@ -61,8 +62,9 @@ export function Photos({ files, setFiles }: { files: File[]; setFiles: (f: File[
               style={{ position: 'absolute', top: -8, right: -8, minHeight: 32, width: 32, padding: 0, borderRadius: 99 }}>✕</button>
           </div>
         ))}
-        <button type="button" className="btn" style={{ minHeight: 96, width: 96 }} onClick={() => ref.current?.click()}>＋ Photo</button>
+        {files.length < MAX_PHOTOS && <button type="button" className="btn" style={{ minHeight: 96, width: 96 }} onClick={() => ref.current?.click()}>＋ Photo</button>}
       </div>
+      {capNote && <p className="small t-warn" role="status" style={{ marginTop: 6 }}>! {capNote}</p>}
     </div>
   )
 }
@@ -273,12 +275,9 @@ export function TagAction({ action, tag, me, onDone, after }: { action: Action; 
   )
 }
 
-// Photos saved with a check, opened through short-lived links
+// Photos saved with a check: only a link in lists; the photo downloads once when tapped, then comes from the phone
 export function PhotoLinks({ paths }: { paths?: string[] | null }) {
   if (!paths?.length) return null
-  const open = async (p: string) => {
-    const r = await supabase.storage.from('project-files').createSignedUrl(p, 300)
-    if (r.data) window.open(r.data.signedUrl, '_blank', 'noopener')
-  }
+  const open = (p: string) => openStoredPhoto(p)
   return <span>{paths.map((p, i) => <button key={p} className="linkbtn small" style={{ marginRight: 8 }} onClick={() => open(p)}>Photo {i + 1}</button>)}</span>
 }

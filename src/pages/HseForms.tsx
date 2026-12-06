@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { go } from '../lib/route'
+import { enqueueOp } from '../lib/outbox'
 import { Choice, Field, FilePicker, Multi, PhotoPicker, Rows, Section, nowLocal, uploadHseFiles, uploadHsePhotos } from '../components/HseKit'
 import { DraftBar, useDraft, type Draft } from '../components/Draft'
 import { HazardControls, MIN_BY_HAND, byHand, type HazardRow } from '../components/HazardControls'
@@ -38,6 +39,25 @@ async function save(row: Record<string, unknown>, actions: Act[], event: { tone:
   return r.data.ref as string
 }
 
+// Pre-starts and Take 5s (AV, 6 Dec 2026): with no signal the record waits on this phone and sends when signal
+// returns, with the real time it was done. Photos need signal, so a form with photos still waits for it.
+const netFail = (e: unknown) => !navigator.onLine || /fetch|network|load failed|reach/i.test(e instanceof Error ? e.message : String(e))
+async function saveOrQueue(meId: string, kind: string, files: File[], row: Record<string, unknown> & { data: Record<string, unknown> }, event: { tone: string; title: string; detail: string }): Promise<string | null> {
+  const queue = async () => {
+    if (files.length) throw new Error('No signal. Photos need signal to send: submit again when you have signal, or take the photos off to send it later on its own.')
+    await enqueueOp(meId, { label: String(row.title ?? kind), steps: [
+      { table: 'safety_items', insert: { ...row, id: crypto.randomUUID(), data: { ...row.data, photos: [], queued_offline: true } } },
+      { table: 'events', insert: { project_id: row.project_id ?? null, kind: 'safety', ...event } },
+    ] })
+    return null
+  }
+  if (!navigator.onLine) return queue()
+  try {
+    const photos = await uploadHsePhotos(kind, files)
+    return await save({ ...row, data: { ...row.data, photos } }, [], event)
+  } catch (e) { if (netFail(e)) return queue(); throw e }
+}
+
 function Shell({ title, sub, step, steps, children, footer, draft }: { title: string; sub: string; step?: number; steps?: string[]; children: React.ReactNode; footer: React.ReactNode; draft?: Draft }) {
   return (
     <main style={{ maxWidth: 820, margin: '0 auto' }}>
@@ -56,9 +76,14 @@ function Shell({ title, sub, step, steps, children, footer, draft }: { title: st
   )
 }
 
-function Missing({ list, err }: { list: string[]; err: string | null }) {
-  // HSE forms are not queued: they carry signatures and notices that must go now. The draft stays on the phone.
+function Missing({ list, err, queues }: { list: string[]; err: string | null; queues?: boolean }) {
+  // Incidents, hazards and investigations are not queued: they carry notices that must go now. The draft stays on the phone.
+  // Pre-starts and Take 5s queue (queues): they send when signal returns.
   const off = !navigator.onLine
+  if (queues && off) return <>
+    <span className="small t-warn" role="status">⚠ No signal. Submit now and it waits on this phone, then sends by itself when signal returns. Photos need signal.</span>
+    {err && <span className="small t-bad" role="alert">✕ {err}</span>}
+  </>
   return <>
     {off && <span className="small t-warn" role="status">⚠ No signal. Your answers are saved on this phone; press submit once signal returns.</span>}
     {err && <span className="small t-bad" role="alert">✕ {off ? 'Not sent: no signal. Nothing is lost, it is saved on this phone.' : err}</span>}
@@ -281,21 +306,20 @@ export function PrestartForm({ me }: { me: Me }) {
   const submit = async () => {
     setBusy(true); setErr(null)
     try {
-      const photos = await uploadHsePhotos('prestart', files)
       const proj = (projects.data ?? []).find(p => p.id === f.project_id)
-      const ref = await save({
+      const ref = await saveOrQueue(me.id, 'prestart', files, {
         kind: 'prestart', project_id: f.project_id, title: `Pre-start, ${proj?.name ?? ''}`, detail: `${tasks.filter(t => t.task.trim()).length} tasks, ${hazards.filter(h => h.hazard.trim()).length} hazards, ${signed} signed`,
         risk: 'Low', site: f.site.trim() || null, occurred_at: new Date(`${f.date}T${f.start}`).toISOString(), raised_by_name: f.by.trim(), status: 'closed',
-        data: { ...f, tasks: tasks.filter(t => t.task.trim()), hazards: hazards.filter(h => h.hazard.trim()), high_risk_work: hrw, people: people.filter(p => p.name.trim()), photos },
-      }, [], { tone: 'ok', title: 'Pre-start signed', detail: `${proj?.name ?? ''}, ${signed} signed` })
+        data: { ...f, tasks: tasks.filter(t => t.task.trim()), hazards: hazards.filter(h => h.hazard.trim()), high_risk_work: hrw, people: people.filter(p => p.name.trim()) },
+      }, { tone: 'ok', title: 'Pre-start signed', detail: `${proj?.name ?? ''}, ${signed} signed` })
       await draft.clear()
-      go(`hse/item/${ref}`)
+      go(ref ? `hse/item/${ref}` : 'hse')
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
 
   return (
     <Shell draft={draft} title="Daily pre-start" sub="Before work starts" footer={<>
-      <Missing list={need} err={err} />
+      <Missing list={need} err={err} queues />
       <button className="btn" onClick={() => go('hse')}>Cancel</button>
       <button className="btn primary" disabled={busy || need.length > 0} onClick={submit}>{busy ? 'Submitting…' : 'Submit pre-start'}</button>
     </>}>
@@ -368,21 +392,20 @@ export function Take5Form({ me }: { me: Me }) {
   const submit = async () => {
     setBusy(true); setErr(null)
     try {
-      const photos = await uploadHsePhotos('take5', files)
       const ok = f.safe === 'Yes'
-      const ref = await save({
+      const ref = await saveOrQueue(me.id, 'take5', files, {
         kind: 'take5', project_id: f.project_id, title: `Take 5, ${f.task.trim()}`, detail: ok ? 'Safe to proceed' : `Not safe to start: ${f.note.trim()}`, risk: ok ? 'Low' : 'Medium',
         site: f.loc.trim() || null, occurred_at: new Date().toISOString(), raised_by_name: me.name, status: ok ? 'closed' : 'new',
-        data: { location: f.loc.trim(), task: f.task.trim(), hazards: hazards.filter(h => h.hazard.trim()), stopped_and_looked: f.stop, ppe_right: f.ppe, permits_in_place: f.permits, safe_to_start: f.safe, note: f.note.trim(), photos },
-      }, [], { tone: ok ? 'ok' : 'warn', title: ok ? 'Take 5 submitted' : 'Take 5: not safe to start', detail: `${me.name}, ${f.task.trim()}` })
+        data: { location: f.loc.trim(), task: f.task.trim(), hazards: hazards.filter(h => h.hazard.trim()), stopped_and_looked: f.stop, ppe_right: f.ppe, permits_in_place: f.permits, safe_to_start: f.safe, note: f.note.trim() },
+      }, { tone: ok ? 'ok' : 'warn', title: ok ? 'Take 5 submitted' : 'Take 5: not safe to start', detail: `${me.name}, ${f.task.trim()}` })
       await draft.clear()
-      go(`hse/item/${ref}`)
+      go(ref ? `hse/item/${ref}` : 'hse')
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
   const YN = ['Yes', 'No'] as const
   return (
     <Shell draft={draft} title="Take 5" sub="Before each task · fields to confirm against your current Take 5" footer={<>
-      <Missing list={need} err={err} />
+      <Missing list={need} err={err} queues />
       <button className="btn" onClick={() => go('hse')}>Cancel</button>
       <button className="btn primary" disabled={busy || need.length > 0} onClick={submit}>{busy ? 'Submitting…' : 'Submit Take 5'}</button>
     </>}>
@@ -439,7 +462,7 @@ export function IncidentForm({ me }: { me: Me }) {
           supervisor_told: f.sup, supervisor_who: f.supWho.trim(), client_told: f.client, client_who: f.clientWho.trim(), people, witnesses, witness_statements, photos },
       }, [], { tone: 'bad', title: 'Incident reported', detail: `${f.types.join(', ')}, ${f.loc.trim()}` })
       await draft.clear()
-      go(`hse/item/${ref}`)
+      go(ref ? `hse/item/${ref}` : 'hse')
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
   const YN = ['Yes', 'No'] as const

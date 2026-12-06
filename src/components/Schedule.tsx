@@ -3,6 +3,7 @@
 // then Yard, Training, On leave (AL, S, NS, NW) and Mine site, and current works down the right.
 import { useState } from 'react'
 import { supabase, type Role } from '../lib/supabase'
+import { removeRow } from '../lib/safe'
 import { useQuery } from '../lib/useQuery'
 import { csv, save, xlsx } from '../lib/yard'
 
@@ -37,7 +38,7 @@ export function Schedule({ role }: { role: Role | null }) {
   const [dayIdx, setDayIdx] = useState(() => (new Date().getDay() + 6) % 7)
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const crew = useQuery<Crew[]>(() => supabase.from('crew').select('id,name,classification,active').eq('active', true).order('name'), [tick])
-  const plan = useQuery<Row[]>(() => supabase.from('planner_assignments').select('*').gte('day', iso(days[0])).lte('day', iso(days[6])), [iso(start), tick])
+  const plan = useQuery<Row[]>(() => supabase.from('planner_assignments').select('*').is('deleted_at', null).gte('day', iso(days[0])).lte('day', iso(days[6])), [iso(start), tick])
   const projects = useQuery<Proj[]>(() => supabase.from('projects').select('id,job_no,name,status,clients(name)').order('name'))
   const can = role === 'admin' || role === 'management' || role === 'contract_admin'
   const live = (projects.data ?? []).filter(p => !['complete', 'lost'].includes(p.status))
@@ -48,18 +49,18 @@ export function Schedule({ role }: { role: Role | null }) {
   const title = `${days[0].toLocaleDateString('en-AU', { month: 'short' })} ${ord(days[0].getDate())} - ${days[0].getMonth() !== days[6].getMonth() ? days[6].toLocaleDateString('en-AU', { month: 'short' }) + ' ' : ''}${ord(days[6].getDate())}`
 
   const put = async (crew_id: string, day: string, p: Partial<Row>) => {
-    const r = await supabase.from('planner_assignments').upsert({ crew_id, day, kind: 'job', project_id: null, hours: null, leave_code: null, ...p }, { onConflict: 'crew_id,day' })
+    const r = await supabase.from('planner_assignments').upsert({ crew_id, day, kind: 'job', project_id: null, hours: null, leave_code: null, deleted_at: null, deleted_by: null, deleted_by_name: null, ...p }, { onConflict: 'crew_id,day' })
     setMsg(r.error ? `✕ ${r.error.message}` : null); setTick(t => t + 1)
   }
   const patch = async (id: string, p: Partial<Row>) => { const r = await supabase.from('planner_assignments').update(p).eq('id', id); setMsg(r.error ? `✕ ${r.error.message}` : null); setTick(t => t + 1) }
-  const drop = async (id: string) => { const r = await supabase.from('planner_assignments').delete().eq('id', id); setMsg(r.error ? `✕ ${r.error.message}` : null); setTick(t => t + 1) }
+  const drop = async (id: string) => { const r = await removeRow('planner_assignments', id); setMsg(r.error ? `✕ ${r.error.message}` : null); setTick(t => t + 1) }
   const copyLastWeek = async () => {
-    const prev = await supabase.from('planner_assignments').select('crew_id,project_id,day,hours,kind,leave_code').gte('day', iso(addDays(start, -7))).lte('day', iso(addDays(start, -1)))
+    const prev = await supabase.from('planner_assignments').select('crew_id,project_id,day,hours,kind,leave_code').is('deleted_at', null).gte('day', iso(addDays(start, -7))).lte('day', iso(addDays(start, -1)))
     if (prev.error) return setMsg(`✕ ${prev.error.message}`)
     const taken = new Set(rows.map(r => `${r.crew_id}|${r.day}`))
     const next = (prev.data ?? []).filter(r => r.kind !== 'leave').map(r => ({ ...r, day: iso(addDays(new Date(r.day + 'T12:00'), 7)) })).filter(r => !taken.has(`${r.crew_id}|${r.day}`))
     if (!next.length) return setMsg('Nothing to copy: last week is empty or this week is already filled.')
-    const r = await supabase.from('planner_assignments').insert(next)
+    const r = await supabase.from('planner_assignments').upsert(next.map(x => ({ ...x, deleted_at: null, deleted_by: null, deleted_by_name: null })), { onConflict: 'crew_id,day' })
     setMsg(r.error ? `✕ ${r.error.message}` : `✓ Copied ${next.length} placements from last week. Leave was not copied.`); setTick(t => t + 1)
   }
 

@@ -6,6 +6,7 @@ import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { csv, save, xlsx } from '../lib/yard'
 import { marginOnSell, sellFrom, OVERHEAD_PCT } from '../lib/quoteCalc'
+import { Bars, HBars, Kpi, Line, k$ } from '../components/BizCharts'
 
 interface Q { id: string; quote_no: string; client_id: string | null; project_id: string | null; title: string; status: string; total: number | null; sent_on: string | null; created_at: string; kind: string; is_variation: boolean; created_by_name: string | null; clients?: { name: string } | null }
 interface P { id: string; job_no: string; name: string; client_id: string; status: string; contract_value: number | null; approved_variations: number | null; built_pct: number | null; division: string | null; clients?: { name: string } | null; sites?: { id: string; name: string; town: string | null } | null }
@@ -14,7 +15,6 @@ interface W { id: string; ref: string | null; project_id: string; kind: string; 
 const isMgmt = (r: Role | null) => r === 'admin' || r === 'management'
 const isOffice = (r: Role | null) => isMgmt(r) || r === 'contract_admin'
 const num = (v: unknown) => Number(v ?? 0) || 0
-const k$ = (n: number) => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}m` : Math.abs(n) >= 1e3 ? `$${Math.round(n / 1e3)}k` : `$${Math.round(n)}`)
 const ym = (d: string) => d.slice(0, 7)
 const LIVE = ['awarded', 'mobilising', 'active', 'on_hold', 'demobilising']
 
@@ -33,51 +33,11 @@ export function CommercialPage({ sub, role }: { sub?: string; role: Role | null 
   )
 }
 
-// ---------------------------------------------------------------- charts (plain SVG, colour plus words)
-function Bars({ data, height = 180, fmt = k$, two }: { data: { label: string; a: number; b?: number }[]; height?: number; fmt?: (n: number) => string; two?: [string, string] }) {
-  const max = Math.max(1, ...data.map(d => Math.max(d.a, d.b ?? 0)))
-  const w = 100 / Math.max(1, data.length)
-  return (
-    <div>
-      <svg viewBox={`0 0 100 ${height / 3}`} preserveAspectRatio="none" style={{ width: '100%', height }} role="img" aria-label={data.map(d => `${d.label} ${fmt(d.a)}${d.b != null ? ` / ${fmt(d.b)}` : ''}`).join(', ')}>
-        {data.map((d, i) => { const h = height / 3 - 2, ha = (d.a / max) * h, hb = ((d.b ?? 0) / max) * h, bw = two ? w * 0.36 : w * 0.7
-          return <g key={i}>
-            <rect className="mb-bar" x={i * w + w * 0.12} y={h - ha} width={bw} height={ha} rx={0.6} />
-            {two && <rect className="mb-bar2" x={i * w + w * 0.12 + bw + w * 0.04} y={h - hb} width={bw} height={hb} rx={0.6} />}
-          </g> })}
-      </svg>
-      <div className="mb-axis" style={{ gridTemplateColumns: `repeat(${data.length}, 1fr)` }}>{data.map((d, i) => <span key={i}>{d.label}</span>)}</div>
-      {two && <p className="small muted" style={{ marginTop: 4 }}><span className="mb-key" /> {two[0]} · <span className="mb-key b" /> {two[1]}</p>}
-    </div>
-  )
-}
-function HBars({ data, fmt = money }: { data: { label: string; v: number; sub?: string; href?: string }[]; fmt?: (n: number) => string }) {
-  const max = Math.max(1, ...data.map(d => d.v))
-  return <div className="mb-hbars">{data.map((d, i) => (
-    <div key={i} className="mb-hrow">
-      <div className="small">{d.href ? <a href={d.href}>{d.label}</a> : d.label}{d.sub && <span className="muted"> · {d.sub}</span>}</div>
-      <div className="mb-htrack"><div className="mb-hfill" style={{ width: `${(d.v / max) * 100}%` }} /></div>
-      <b className="num small">{fmt(d.v)}</b>
-    </div>))}
-    {data.length === 0 && <p className="small muted">Nothing yet.</p>}</div>
-}
-function Line({ data, height = 140 }: { data: { label: string; v: number }[]; height?: number }) {
-  const max = Math.max(1, ...data.map(d => d.v)), n = Math.max(2, data.length)
-  const pts = data.map((d, i) => `${(i / (n - 1)) * 100},${40 - (d.v / max) * 36}`).join(' ')
-  return <div>
-    <svg viewBox="0 0 100 42" preserveAspectRatio="none" style={{ width: '100%', height }} role="img" aria-label={data.map(d => `${d.label} ${d.v}`).join(', ')}>
-      <polyline className="mb-area" points={`0,40 ${pts} 100,40`} /><polyline className="mb-line eos-draw" points={pts} vectorEffect="non-scaling-stroke" />
-    </svg>
-    <div className="mb-axis" style={{ gridTemplateColumns: `repeat(${data.length}, 1fr)` }}>{data.map((d, i) => <span key={i}>{i % 2 === 0 ? d.label : ''}</span>)}</div>
-  </div>
-}
-const Kpi = ({ v, l, tone, icon }: { v: string; l: string; tone?: string; icon?: string }) => <div className="card"><div className={`kpi num ${tone ?? ''}`}>{icon && <span aria-hidden="true">{icon} </span>}{v}</div><p className="muted small">{l}</p></div>
-
 // ---------------------------------------------------------------- MoneyBags
 function MoneyBags() {
   const quotes = useQuery<Q[]>(() => supabase.from('quotes').select('id,quote_no,client_id,project_id,title,status,total,sent_on,created_at,kind,is_variation,created_by_name,clients(name)').order('created_at'))
   const projects = useQuery<P[]>(() => supabase.from('projects').select('id,job_no,name,client_id,status,contract_value,approved_variations,built_pct,division,clients(name)').order('job_no'))
-  const work = useQuery<W[]>(() => supabase.from('work_records').select('id,project_id,kind,hours,value,priced,worked_on').gte('worked_on', new Date(Date.now() - 120 * 864e5).toLocaleDateString('en-CA')))
+  const work = useQuery<W[]>(() => supabase.from('work_records').select('id,project_id,kind,hours,value,priced,worked_on').is('deleted_at', null).gte('worked_on', new Date(Date.now() - 120 * 864e5).toLocaleDateString('en-CA')))
   const [cost, setCost] = useState<number | null>(null)
   const [profit, setProfit] = useState(18)
   const [sell, setSell] = useState<number | null>(null)
@@ -162,7 +122,7 @@ function WorkRegister() {
   const [from, setFrom] = useState(() => new Date(Date.now() - 30 * 864e5).toLocaleDateString('en-CA'))
   const [to, setTo] = useState(() => new Date().toLocaleDateString('en-CA'))
   const [site, setSite] = useState(''), [client, setClient] = useState(''), [person, setPerson] = useState(''), [kind, setKind] = useState(''), [q, setQ] = useState('')
-  const rows = useQuery<W[]>(() => supabase.from('work_records').select('*').gte('worked_on', from).lte('worked_on', to).order('worked_on', { ascending: false }), [from, to])
+  const rows = useQuery<W[]>(() => supabase.from('work_records').select('*').is('deleted_at', null).gte('worked_on', from).lte('worked_on', to).order('worked_on', { ascending: false }), [from, to])
   const ps = projects.data ?? []
   const pj = (id: string) => ps.find(p => p.id === id)
   const all = rows.data ?? []
