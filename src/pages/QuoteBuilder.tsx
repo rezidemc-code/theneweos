@@ -19,7 +19,7 @@ interface Q {
   created_by?: string | null; created_by_name?: string | null; sent_on?: string | null; created_at?: string; is_variation?: boolean; doc: Doc
 }
 const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
-const STATUS: Record<string, string> = { quoting: 'Draft', submitted: 'Submitted', won: 'Won', lost: 'Lost', on_hold: 'On hold' }
+const STATUS: Record<string, string> = { quoting: 'Draft', office_review: 'With the office', submitted: 'Submitted', won: 'Won', lost: 'Lost', on_hold: 'On hold' }
 
 /* ---------- small form helpers ---------- */
 function Section({ badge, title, internal, children, right }: { badge?: string; title: string; internal?: boolean; children: ReactNode; right?: ReactNode }) {
@@ -140,7 +140,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   }, [cardItems.data, cards.data, q.client_id, q.project_id, agreement])
 
   const mine = isNew || q.created_by === me.id
-  const locked = !(editor || (role === 'supervisor' && kind === 'quick' && mine && ['quoting', 'submitted'].includes(q.status)))
+  const locked = !(editor || (role === 'supervisor' && kind === 'quick' && mine && q.status === 'quoting'))
   const project = (projects.data ?? []).find(p => p.id === q.project_id)
   const needProject = !q.project_id
 
@@ -187,7 +187,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
     setBusy(false)
     if (res.error || !res.data) return setMsg({ ok: false, text: res.error?.message ?? 'Could not save.' })
     setQ(x => ({ ...x, ...res.data, doc: x.doc })); setDirty(false)
-    setMsg({ ok: true, text: status === 'submitted' ? `Submitted ${res.data.quote_no} for approval.` : `Saved ${res.data.quote_no}.` })
+    setMsg({ ok: true, text: status === 'office_review' ? `Sent ${res.data.quote_no} to the office. The office approves it and sends it to the client, or edits it.` : status === 'submitted' ? `Marked ${res.data.quote_no} submitted.` : `Saved ${res.data.quote_no}.` })
     if (isNew) go(`quotes/${kind}/${res.data.quote_no}`)
   }
 
@@ -213,6 +213,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
           {dirty && <span className="pill">Unsaved changes</span>}
         </div>
       </div>
+      {q.status === 'office_review' && <div className="card t-warn" role="status" style={{ marginBottom: 12 }}>! {editor ? `Sent in by ${q.created_by_name ?? 'a supervisor'} for office approval. Check it, edit if needed, then send it to the client below.` : 'With the office for approval. The office sends it to the client or edits it.'}</div>}
       {msg && <div className={`card ${msg.ok ? 't-ok' : 't-bad'}`} role="status" style={{ marginBottom: 12 }}>{msg.ok ? '✓' : '✕'} {msg.text}</div>}
       {missing.length > 0 && <div className="card t-warn" style={{ marginBottom: 12 }}>! {missing.length} rate{missing.length === 1 ? '' : 's'} not set on the {card?.name ?? 'rates card'}: {missing.join(', ')}. Those parts price at $0. <a href="#/quotes/rates"><u>Open the rates card</u></a>. Office only, not on the client document.</div>}
 
@@ -378,7 +379,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
             </Section>
           )}
 
-          {!isNew && q.id && !locked && (
+          {!isNew && q.id && editor && (
             <Section title="SEND TO CLIENT">
               {estimatorId === me.id && <MyPhone current={estimator.data?.phone ?? ''} onSaved={() => setPhoneTick(t => t + 1)} />}
               <QuoteSend quoteId={q.id} dirty={dirty} docProps={docProps} contactEmail={q.doc.contact_email} contactName={q.doc.contact_name} me={me} onSent={() => setQ(x => ({ ...x, status: 'submitted' }))} />
@@ -412,7 +413,9 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
           <button type="button" className="btn" disabled={needProject} onClick={() => setView('client')}>Client view</button>
           {!locked && (kind === 'quick' && (isNew || q.status === 'quoting')
             ? <><button type="button" className="btn" disabled={busy || needProject} onClick={() => save('quoting')}>Save</button>
-              <button type="button" className="btn primary" disabled={busy || needProject} onClick={() => save('submitted')}>Submit</button></>
+              {editor
+                ? <button type="button" className="btn primary" disabled={busy || needProject} onClick={() => save('submitted')}>Submit</button>
+                : <button type="button" className="btn primary" disabled={busy || needProject} onClick={() => save('office_review')}>Send to office</button>}</>
             : <button type="button" className="btn primary" disabled={busy || needProject || (!dirty && !isNew)} onClick={() => save()}>{busy ? 'Saving…' : 'Save'}</button>)}
         </div>
       </div>

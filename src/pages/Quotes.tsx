@@ -20,6 +20,7 @@ interface QuoteRow {
 const CATS = ['Crew', 'Estimating', 'Scaffold', 'Labour', 'Hire', 'Transport', 'Other']
 const STATUS: Record<string, { label: string; tone: string; icon: string }> = {
   quoting: { label: 'Draft', tone: 't-info', icon: '✎' },
+  office_review: { label: 'With the office', tone: 't-warn', icon: '!' },
   submitted: { label: 'Submitted', tone: 't-warn', icon: '◔' },
   won: { label: 'Won', tone: 't-ok', icon: '✓' },
   lost: { label: 'Lost', tone: 't-bad', icon: '✕' },
@@ -61,19 +62,19 @@ export function QuotesPage({ tab, arg, projectId, role, me }: { tab?: string; ar
 function QuoteList({ kind, role, me }: { kind: Kind; role: Role | null; me: Me }) {
   const [filter, setFilter] = useState('open')
   const q = useQuery<QuoteRow[]>(() => supabase.from('quotes').select('*, clients(name), projects(job_no)').eq('kind', kind).order('created_at', { ascending: false }), [kind])
-  const rows = (q.data ?? []).filter(r => filter === 'all' || (filter === 'open' ? ['quoting', 'submitted', 'on_hold'].includes(r.status) : r.status === filter))
-  const pipeline = (q.data ?? []).filter(r => ['quoting', 'submitted'].includes(r.status)).reduce((a, r) => a + Number(r.total), 0)
+  const rows = (q.data ?? []).filter(r => filter === 'all' || (filter === 'open' ? ['quoting', 'office_review', 'submitted', 'on_hold'].includes(r.status) : r.status === filter))
+  const pipeline = (q.data ?? []).filter(r => ['quoting', 'office_review', 'submitted'].includes(r.status)).reduce((a, r) => a + Number(r.total), 0)
   const won = (q.data ?? []).filter(r => r.status === 'won').reduce((a, r) => a + Number(r.total), 0)
   const canCreate = isEditor(role) || (kind === 'quick' && role === 'supervisor')
   return (
     <>
       <div className="grid g3" style={{ marginBottom: 16 }}>
-        <div className="card"><p className="muted small">Open {kind === 'quick' ? 'quick quotes' : 'estimates'}</p><div className="kpi num">{(q.data ?? []).filter(r => ['quoting', 'submitted'].includes(r.status)).length}</div></div>
+        <div className="card"><p className="muted small">Open {kind === 'quick' ? 'quick quotes' : 'estimates'}</p><div className="kpi num">{(q.data ?? []).filter(r => ['quoting', 'office_review', 'submitted'].includes(r.status)).length}</div></div>
         <div className="card"><p className="muted small">Open value</p><div className="kpi num">{money(pipeline)}</div></div>
         <div className="card"><p className="muted small">Won value</p><div className="kpi num t-ok">{money(won)}</div></div>
       </div>
       <div className="head">
-        <div className="chips">{[['open', 'Open'], ['submitted', 'Submitted'], ['won', 'Won'], ['lost', 'Lost'], ['all', 'All']].map(([v, l]) =>
+        <div className="chips">{[['open', 'Open'], ['office_review', 'With the office'], ['submitted', 'Submitted'], ['won', 'Won'], ['lost', 'Lost'], ['all', 'All']].map(([v, l]) =>
           <button key={v} className={`chip ${filter === v ? 'on' : ''}`} aria-pressed={filter === v} onClick={() => setFilter(v)}>{l}</button>)}</div>
         {canCreate && <a className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/quotes/${kind}/new`}>+ New {kind === 'quick' ? 'quick quote' : 'estimate'}</a>}
       </div>
