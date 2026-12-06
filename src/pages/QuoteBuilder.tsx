@@ -7,13 +7,14 @@ import {
   blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_MARGIN, type Doc, type Item, JOB_TYPES, key, type LabourCost, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
 } from '../lib/quoteCalc'
 import { ClientDocument } from '../components/ClientDocument'
+import { QuoteSend } from '../components/QuoteSend'
 
 type Kind = 'quick' | 'estimate'
 interface Me { id: string; name: string }
 interface Q {
   id?: string; quote_no?: string; kind: Kind; status: string; title: string; scope: string | null; client_id: string | null; client_division_id: string | null
   project_id: string | null; revision: string; discipline: 'Scaffolding' | 'Ropes'; rate_profile: 'Metro' | 'Regional'; valid_days: number
-  created_by?: string | null; created_by_name?: string | null; sent_on?: string | null; created_at?: string; doc: Doc
+  created_by?: string | null; created_by_name?: string | null; sent_on?: string | null; created_at?: string; is_variation?: boolean; doc: Doc
 }
 const isEditor = (r: Role | null) => r === 'admin' || r === 'management' || r === 'contract_admin'
 const STATUS: Record<string, string> = { quoting: 'Draft', submitted: 'Submitted', won: 'Won', lost: 'Lost', on_hold: 'On hold' }
@@ -154,7 +155,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
     setBusy(true); setMsg(null)
     const body = {
       kind, client_id: q.client_id, client_division_id: q.client_division_id, project_id: q.project_id, title: q.title.trim(), scope: q.scope,
-      revision: q.revision, discipline: q.discipline, rate_profile: q.rate_profile, valid_days: q.valid_days, doc: q.doc, rate_card_id: card?.id ?? null,
+      revision: q.revision, is_variation: !!q.is_variation, discipline: q.discipline, rate_profile: q.rate_profile, valid_days: q.valid_days, doc: q.doc, rate_card_id: card?.id ?? null,
       total: Math.round(total * 100) / 100, status: status ?? q.status, updated_at: new Date().toISOString(),
       ...(status === 'submitted' && !q.sent_on ? { sent_on: new Date().toLocaleDateString('en-CA') } : {}),
       ...(isNew ? { created_by_name: me.name } : {}),
@@ -169,10 +170,10 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
 
   if (!loaded) return <p className="muted">{msg?.text ?? 'Loading…'}</p>
   const clientName = (clients.data ?? []).find(c => c.id === q.client_id)?.name ?? ''
-  if (view === 'client') return (
-    <ClientDocument kind={kind} q={{ ...q, quote_no: q.quote_no ?? 'Draft' }} clientName={clientName} project={project} preparer={q.created_by_name ?? me.name}
-      priced={priced} total={total} onBack={() => setView('edit')} />
-  )
+  // The client sees sell prices only: estimate sundries are entered at cost, so lift them by the margin here.
+  const clientDoc = kind === 'estimate' ? { ...q.doc, sundries: q.doc.sundries.map(s => ({ ...s, amount: s.amount == null ? null : sellFrom(s.amount, margin) })) } : q.doc
+  const docProps = { kind, q: { ...q, quote_no: q.quote_no ?? 'Draft', doc: clientDoc }, clientName, project, preparer: q.created_by_name ?? me.name, priced, total }
+  if (view === 'client') return <ClientDocument {...docProps} onBack={() => setView('edit')} />
 
   const clientDivs = (divisions.data ?? []).filter(d => d.client_id === q.client_id)
   const clientProjects = (projects.data ?? []).filter(p => p.client_id === q.client_id)
@@ -350,8 +351,15 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
             </Section>
           )}
 
+          {!isNew && q.id && !locked && (
+            <Section title="SEND TO CLIENT">
+              <QuoteSend quoteId={q.id} dirty={dirty} docProps={docProps} contactEmail={q.doc.contact_email} contactName={q.doc.contact_name} me={me} onSent={() => setQ(x => ({ ...x, status: 'submitted' }))} />
+            </Section>
+          )}
+
           {editor && !isNew && (
             <Section title="STATUS">
+              <label className="qb-check" style={{ marginBottom: 8 }}><input type="checkbox" checked={!!q.is_variation} onChange={e => set({ is_variation: e.target.checked })} /> This quote is a variation to the project's main works (counts in commercial control as a variation)</label>
               <div className="chips">
                 {q.status !== 'submitted' && <button type="button" className="chip" disabled={busy} onClick={() => save('submitted')}>Mark submitted</button>}
                 {q.status !== 'won' && <button type="button" className="chip" disabled={busy} onClick={() => save('won')}>✓ Won</button>}

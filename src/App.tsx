@@ -12,6 +12,7 @@ import { Clients, ClientPage } from './pages/Clients'
 import { QuotesPage } from './pages/Quotes'
 import { PlannerPage, YardPage } from './pages/Yard'
 import { HandoverPage } from './components/Handover'
+import { AcceptQuote } from './pages/AcceptQuote'
 
 export default function App() {
   const [theme, setTheme] = useState(() => { const t = localStorage.getItem('eos-theme'); return !t || t === 'green' ? 'black' : t })
@@ -20,7 +21,7 @@ export default function App() {
   const [profileError, setProfileError] = useState<string | null>(null)
   const [page, arg, ...rest] = useRoute()
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('eos-theme', theme) }, [theme])
+  useEffect(() => { document.documentElement.dataset.theme = page === 'q' ? 'white' : theme; localStorage.setItem('eos-theme', theme) }, [theme, page])
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
@@ -33,6 +34,7 @@ export default function App() {
 
   // Public QR page works without sign-in
   if (page === 't' && arg) return <PublicTag tagNo={decodeURIComponent(arg)} />
+  if (page === 'q' && arg) return <AcceptQuote token={arg} />
   if (session === undefined) return <div className="center muted">Loading…</div>
   if (!session) return <SignIn />
   if (profileError) return <div className="center"><div className="card auth"><h2>Could not load your account</h2><p className="muted small">{profileError}</p><button className="btn" onClick={() => supabase.auth.signOut()}>Sign out</button></div></div>

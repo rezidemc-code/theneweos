@@ -157,3 +157,11 @@ textarea.field { font: inherit; line-height: 1.5 }
 .btn:disabled, .chip:disabled { opacity: .45; cursor: not-allowed; box-shadow: none }
 .linkbtn { background: none; border: 0; padding: 0; min-height: 48px; color: inherit; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; font: inherit }
 .qb-barmargin { flex: 1; max-width: 360px }
+/* Public quote acceptance page */
+.aq { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px }
+.aq-top { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: end }
+.aq-actions { margin: 12px 0; position: sticky; top: 8px; z-index: 5; box-shadow: 0 10px 26px rgba(16,21,19,.12) }
+.aq-tick { display: flex; gap: 10px; align-items: center; min-height: 48px }
+.aq-tick input { width: 22px; height: 22px }
+.aq-doc .cd-accept { display: none }
+@media print { .aq-top, .aq-actions, .aq .card { display: none } .aq { padding: 0 } }
