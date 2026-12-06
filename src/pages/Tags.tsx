@@ -7,6 +7,7 @@ import { day, daysUntil, TAG_STATUS } from '../lib/format'
 import { go } from '../lib/route'
 import { TagStatusBadge } from '../components/Status'
 import { QrCode, publicTagUrl } from '../components/Qr'
+import { ClientNotices, RectifyCard, useOpenTask } from '../components/Loop'
 
 const FILTERS: [string, (t: Tag) => boolean][] = [
   ['All', () => true],
@@ -62,6 +63,8 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
   const insp = useQuery<{ id: string; inspection_type: string; result: string; notes: string | null; inspector_name: string | null; inspected_at: string; answers: { photos?: string[] } | null }[]>(
     () => t.data ? supabase.from('inspections').select('*').eq('tag_id', t.data.id).order('inspected_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id, tick])
   const checks = useQuery<Check[]>(() => t.data ? supabase.from('tag_checklists').select('*').eq('tag_id', t.data.id).order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null }), [t.data?.id, tick])
+  const tasks = useOpenTask(t.data?.id, tick)
+  const openTask = (tasks.data ?? []).find(x => x.status === 'open')
   const act = ACTIONS.find(a => a[0] === action)?.[0]
   if (t.loading && !t.data) return <main><p className="muted">Loading…</p></main>
   if (!t.data) return <main><div className="card">Tag {tagNo} not found. <a href="#/tags">Back to tags</a></div></main>
@@ -77,6 +80,7 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
       {(() => {
         // Next step after a tag is entered: initial inspection, then handover (AV, 6 Dec 2026)
         if (act || tag.status === 'dismantled' || insp.loading) return null
+        if (openTask) return <RectifyCard task={openTask} tag={tag} me={me} canAct={canAct(role)} onDone={() => setTick(x => x + 1)} />
         const inspected = (insp.data ?? []).length > 0
         const handed = (tag as { handed_over_on?: string | null }).handed_over_on
         if (!inspected && canAct(role)) return <div className="card" style={{ marginBottom: 16, borderColor: 'var(--acc)' }}><div className="head" style={{ marginBottom: 0 }}><div><p className="muted small">Next step</p><h2>Initial inspection</h2><p className="muted small">Every zone Pass, Defect or N/A, with photos. A pass goes straight to the handover.</p></div><a className="btn primary" style={{ display: 'inline-flex', alignItems: 'center' }} href={`#/tag/${tag.tag_no}/initial`}>Start initial inspection</a></div></div>
@@ -85,10 +89,11 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
       })()}
       {canAct(role) && !act && tag.status !== 'dismantled' && (
         <div className="chips" style={{ marginBottom: 16 }}>
-          {ACTIONS.filter(([k]) => (insp.data ?? []).length ? k !== 'initial' : k !== 'reinspect').map(([k, l, c]) => <a key={k} className={`btn ${c}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }} href={`#/tag/${tag.tag_no}/${k}`}>{l}</a>)}
+          {ACTIONS.filter(([k]) => ((insp.data ?? []).length ? k !== 'initial' : k !== 'reinspect') && !(openTask && k === 'reinspect')).map(([k, l, c]) => <a key={k} className={`btn ${c}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 48 }} href={`#/tag/${tag.tag_no}/${k}`}>{l}</a>)}
         </div>
       )}
       {act && canAct(role) && <TagAction key={act} action={act} tag={tag} me={me} onDone={() => setTick(x => x + 1)} />}
+      <ClientNotices tagId={tag.id} me={me} canSend={canAct(role) || role === 'contract_admin'} tick={tick} />
       {tag.status === 'hold' && <div className="card t-bad" style={{ marginBottom: 16, borderColor: 'var(--bad)' }}><b>✕ SCAFFOLD NOT TO BE USED.</b> {tag.status_note}</div>}
       <div className="grid g2">
         <div className="card">
@@ -107,7 +112,7 @@ export function TagPage({ tagNo, action, role, me }: { tagNo: string; action?: s
                 const a = c.answers
                 const label = c.kind === 'out_of_service' ? <span className="t-bad">✕ Out of service</span> : c.outcome === 'cleared' ? <span className="t-ok">✓ Dismantled</span> : <span className="t-warn">! Dismantle not cleared</span>
                 const detail = c.kind === 'out_of_service'
-                  ? `${a.why}. Client: ${a.client_told ? a.client_who : 'not told'}. Supervisor: ${a.supervisor_told ? a.supervisor_who : 'not told'}. Not fixed today: ${a.why_not_today}`
+                  ? `${a.why}. ${a.notified_by_eos ? 'Supervisors and client notice raised by EOS' : `Client: ${a.client_told ? a.client_who : 'not told'}. Supervisor: ${a.supervisor_told ? a.supervisor_who : 'not told'}`}. Not fixed today: ${a.why_not_today}`
                   : `Clean: ${a.clean ? 'yes' : 'no'}. Material left: ${a.material_left ? a.material_left_what : 'none'}. Safe to hand back: ${a.safe_to_hand_back ? 'yes' : 'no'}`
                 return <div key={c.id} style={{ flexWrap: 'wrap' }}>{label}<span className="num">{day(c.created_at)}</span><span className="muted">{c.by_name} · {detail}</span><PhotoLinks paths={a.photos} /></div>
               })}

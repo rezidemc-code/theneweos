@@ -45,7 +45,7 @@ function Q({ n, text, children }: { n: number; text: string; children: React.Rea
   )
 }
 
-function Photos({ files, setFiles }: { files: File[]; setFiles: (f: File[]) => void }) {
+export function Photos({ files, setFiles }: { files: File[]; setFiles: (f: File[]) => void }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
     <div style={{ padding: '14px 0', borderTop: '1px solid var(--line)' }}>
@@ -102,10 +102,6 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
   }
   if (action === 'out-of-service') {
     if (!t('why')) missing.push('why it is out of service')
-    if (yn.client == null) missing.push('client told?')
-    if (yn.client && !t('client_who')) missing.push('who at the client')
-    if (yn.sup == null) missing.push('supervisor told?')
-    if (yn.sup && !t('sup_who')) missing.push('which supervisor')
     if (!t('why_not_today')) missing.push('why it could not be fixed today')
   }
   if (files.length === 0) missing.push('at least one photo')
@@ -147,7 +143,7 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
         status_note = cleared ? 'Dismantled, area handed back' : `Dismantle check not cleared: ${why}`
         ev = cleared ? { tone: 'ok', title: `Tag ${tag.tag_no} dismantled`, detail: 'Area clean, safe to hand back' } : { tone: 'warn', title: `Tag ${tag.tag_no} dismantle not cleared`, detail: why }
       } else {
-        const answers = { why: t('why'), client_told: yn.client, client_who: t('client_who') || null, supervisor_told: yn.sup, supervisor_who: t('sup_who') || null, why_not_today: t('why_not_today'), photos }
+        const answers = { why: t('why'), notified_by_eos: true, why_not_today: t('why_not_today'), photos }
         const r = await supabase.from('tag_checklists').insert({ tag_id: tag.id, kind: 'out_of_service', answers, outcome: 'out_of_service', by_name: me.name })
         if (r.error) throw new Error(r.error.message)
         status = 'hold'; status_note = `Out of service: ${t('why')}`
@@ -211,17 +207,10 @@ export function TagAction({ action, tag, me, onDone }: { action: Action; tag: Ta
 
       {action === 'out-of-service' && <>
         <Q n={1} text="Why is this scaffold out of service?"><textarea className="field" rows={2} style={{ width: '100%' }} value={txt.why ?? ''} onChange={e => setT('why', e.target.value)} aria-label="Why out of service" /></Q>
-        <Q n={2} text="Have you let the client know? Who?">
-          <YesNo label="Client told" value={yn.client ?? null} onChange={v => setY('client', v)} />
-          {yn.client && <input className="field" style={{ marginTop: 8, width: '100%' }} value={txt.client_who ?? ''} onChange={e => setT('client_who', e.target.value)} placeholder="Name at the client" aria-label="Who at the client" />}
-          {yn.client === false && <p className="small t-warn" style={{ marginTop: 6 }}>! Let the client know as soon as you can.</p>}
-        </Q>
-        <Q n={3} text="Have you let your supervisor know? Who?">
-          <YesNo label="Supervisor told" value={yn.sup ?? null} onChange={v => setY('sup', v)} />
-          {yn.sup && <input className="field" style={{ marginTop: 8, width: '100%' }} value={txt.sup_who ?? ''} onChange={e => setT('sup_who', e.target.value)} placeholder="Supervisor's name" aria-label="Which supervisor" />}
-          {yn.sup === false && <p className="small t-warn" style={{ marginTop: 6 }}>! Let your supervisor know now.</p>}
-        </Q>
-        <Q n={4} text="Why couldn't the scaffold be rectified today?"><textarea className="field" rows={2} style={{ width: '100%' }} value={txt.why_not_today ?? ''} onChange={e => setT('why_not_today', e.target.value)} aria-label="Why not fixed today" /></Q>
+        <div className="card" style={{ margin: '10px 0', background: 'var(--card2)' }}>
+          <p className="small"><b>EOS tells people for you.</b> On submit, supervisors and management get a notice straight away, a rectification task opens for the crew, and a client notice is drafted for you to send from the tag page.</p>
+        </div>
+        <Q n={2} text="Why couldn't the scaffold be rectified today?"><textarea className="field" rows={2} style={{ width: '100%' }} value={txt.why_not_today ?? ''} onChange={e => setT('why_not_today', e.target.value)} aria-label="Why not fixed today" /></Q>
         <p className="muted small">Submitting puts the tag on hold: SCAFFOLD NOT TO BE USED.</p>
       </>}
 

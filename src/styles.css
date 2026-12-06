@@ -212,3 +212,5 @@ textarea.field { font: inherit; line-height: 1.5 }
   .sticky-act { position: sticky; bottom: var(--bottom-bar); background: var(--card); padding: 10px 0; z-index: 5 }
   .upload-prog { bottom: calc(10px + var(--bottom-bar)) }
 }
+.bell { position: relative; padding: 0 12px } .bell-n { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--bad); color: #000; font-size: 11px; display: grid; place-items: center; padding: 0 4px }
+.notice { display: flex; gap: 10px; align-items: flex-start; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 2px; cursor: pointer; color: inherit; font: inherit; min-height: 48px }

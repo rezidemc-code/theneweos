@@ -3,6 +3,7 @@ import { supabase, type EventRow, type Profile } from '../lib/supabase'
 import { ago } from '../lib/format'
 import { wipeUser } from '../lib/local'
 import { ScanButton } from './Qr'
+import { NoticeBell } from './Loop'
 
 const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['tags', 'Tags', '◈'], ['hse', 'HSE', '✚']]
 const TABS = [['home', 'Home'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
@@ -41,6 +42,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
         </nav>
         <div className="spacer" />
         <span className="desk"><ScanButton /></span>
+        <NoticeBell userId={profile.id} />
         <span className="desk">{livePill}</span>
         <span className="desk">{skins}</span>
         <button className="btn desk" onClick={signOut} title={profile.email}>Sign out</button>
