@@ -1,7 +1,7 @@
 import { supabase, type Project, type Tag } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { daysUntil, money, TAG_STATUS } from '../lib/format'
-import { Bars, Donut, Radar, Spark } from '../components/Charts'
+import { Bars, Donut, Radar } from '../components/Charts'
 import { go } from '../lib/route'
 
 const TONE_COLOR = { ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)', info: 'var(--muted)' } as const
@@ -19,9 +19,11 @@ export function Home() {
   const dueSoon = t.filter(x => { const d = daysUntil(x.next_inspection_due); return d != null && d <= 7 && x.status === 'in_service' }).length
   const openSafety = (safety.data ?? []).filter(s => s.status !== 'closed').length
 
-  // Inspections per week, last 8 weeks
-  const weeks = Array.from({ length: 8 }, (_, i) => 7 - i)
-  const perWeek = weeks.map(w => (insp.data ?? []).filter(i => Math.floor((Date.now() - new Date(i.inspected_at).getTime()) / 604800000) === w).length)
+  // Inspections per calendar week (Monday to Sunday, local time), this week and the 7 before
+  const monday = new Date(); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+  const weekStarts = Array.from({ length: 8 }, (_, i) => { const d = new Date(monday); d.setDate(d.getDate() - (7 - i) * 7); return d })
+  const perWeek = weekStarts.map(s => { const e = new Date(s); e.setDate(e.getDate() + 7); return (insp.data ?? []).filter(x => { const t = new Date(x.inspected_at); return t >= s && t < e }).length })
+  const weekLabel = (d: Date, i: number) => i === 7 ? 'This wk' : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
 
   const byTone = { ok: 0, warn: 0, bad: 0, info: 0 }
   t.forEach(x => { byTone[TAG_STATUS[x.status].tone]++ })
@@ -43,15 +45,14 @@ export function Home() {
           <div key={l as string} className="card eos-rise" style={{ animationDelay: `${i * 80}ms` }}>
             <p className="muted small">{l}</p>
             <div className={`kpi num ${c}`}>{tags.loading ? '…' : v}</div>
-            <Spark values={[3, 5, 4, 6, 5, 7, 6, Number(v) + 4]} height={36} />
           </div>
         ))}
       </div>
 
       <div className="grid g2" style={{ marginTop: 16 }}>
         <div className="card">
-          <div className="head"><h2>Inspections per week</h2><span className="muted small">Last 8 weeks</span></div>
-          <Bars values={perWeek} labels={weeks.map(w => (w === 0 ? 'This' : `-${w}w`))} height={170} />
+          <div className="head"><h2>Inspections per week</h2><span className="muted small">Weeks starting Monday · {perWeek.reduce((a, b) => a + b, 0)} in 8 weeks</span></div>
+          <Bars values={perWeek} labels={weekStarts.map(weekLabel)} height={190} title={i => `Week of ${weekStarts[i].toLocaleDateString('en-AU', { day: 'numeric', month: 'long' })}: ${perWeek[i]} inspections`} />
         </div>
         <div className="card" style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-around', flexWrap: 'wrap' }}>
           <Donut parts={(Object.keys(byTone) as (keyof typeof byTone)[]).map(k => ({ value: byTone[k], color: TONE_COLOR[k], label: k }))} />

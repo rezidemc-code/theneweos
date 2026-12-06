@@ -1,18 +1,19 @@
-export function Bars({ values, labels, height = 140 }: { values: number[]; labels?: string[]; height?: number }) {
+// HTML bars so the labels never stretch. Each bar shows its count, and the week it covers sits underneath.
+export function Bars({ values, labels, height = 140, title, current }: { values: number[]; labels?: string[]; height?: number; title?: (i: number) => string; current?: number }) {
   const max = Math.max(1, ...values)
-  const w = 100 / values.length
+  const cur = current ?? values.length - 1
   return (
-    <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" width="100%" height={height} role="img" aria-label="Bar chart">
-      {values.map((v, i) => {
-        const h = Math.max(2, (v / max) * (height - 20))
-        return (
-          <g key={i}>
-            <rect className="eos-grow" style={{ animationDelay: `${i * 60}ms` }} x={i * w + w * 0.18} y={height - 16 - h} width={w * 0.64} height={h} rx="1.2" fill="var(--acc)" opacity={i === values.length - 1 ? 1 : 0.45} />
-            {labels && <text x={i * w + w / 2} y={height - 3} fontSize="6" textAnchor="middle" fill="var(--muted)">{labels[i]}</text>}
-          </g>
-        )
-      })}
-    </svg>
+    <div role="img" aria-label={values.map((v, i) => `${labels?.[i] ?? i + 1}: ${v}`).join(', ')} style={{ display: 'grid', gridTemplateColumns: `repeat(${values.length}, 1fr)`, gap: 8, alignItems: 'end' }}>
+      {values.map((v, i) => (
+        <div key={i} title={title?.(i)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, minWidth: 0 }}>
+          <span className="num small" style={{ fontWeight: 700, color: v ? 'var(--text)' : 'var(--muted)' }}>{v}</span>
+          <div style={{ height: height - 44, width: '100%', display: 'flex', alignItems: 'flex-end' }}>
+            <div className="eos-grow" style={{ width: '70%', margin: '0 auto', height: `${Math.max(2, (v / max) * 100)}%`, background: 'var(--acc)', opacity: i === cur ? 1 : 0.45, borderRadius: 4, animationDelay: `${i * 60}ms` }} />
+          </div>
+          {labels && <span className="small num" style={{ color: i === cur ? 'var(--text)' : 'var(--muted)', fontWeight: i === cur ? 700 : 500, whiteSpace: 'nowrap', fontSize: 12 }}>{labels[i]}</span>}
+        </div>
+      ))}
+    </div>
   )
 }
 
