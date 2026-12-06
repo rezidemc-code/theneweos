@@ -6,12 +6,16 @@ import { pending } from '../lib/outbox'
 import { ScanButton } from './Qr'
 import { NoticeBell } from './Loop'
 import { SearchButton } from './Search'
+import { useBdAccess } from '../lib/bdAccess'
 
 const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['projects', 'Projects', '▦'], ['hse', 'HSE', '✚']]
 const TABS = [['home', 'Home'], ['overview', 'Overview'], ['clients', 'Clients'], ['projects', 'Projects'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
 
 export function TopNav({ page, theme, setTheme, profile }: { page: string; theme: string; setTheme: (t: string) => void; profile: Profile }) {
   const [events, setEvents] = useState<EventRow[]>([])
+  // BD shows only for the named BD team
+  const bd = useBdAccess(profile.id)
+  const tabs = bd ? [...TABS.slice(0, 6), ['bd', 'BD'], ...TABS.slice(6)] : TABS
   const [live, setLive] = useState(false)
 
   useEffect(() => {
@@ -45,7 +49,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       <div className="bar">
         <a href="#/home" className="brand"><span className="dot eos-pulse" aria-hidden="true" />EOS</a>
         <nav className="nav desk" aria-label="Main">
-          {TABS.map(([k, l]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}>{l}</a>)}
+          {tabs.map(([k, l]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}>{l}</a>)}
         </nav>
         <div className="spacer" />
         <SearchButton />
@@ -77,7 +81,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
       <div className="modal phone" role="dialog" aria-modal="true" aria-label="More" onClick={e => e.target === e.currentTarget && setMore(false)}>
         <div className="card sheet">
           <div className="head" style={{ marginBottom: 8 }}><h2>More</h2><button className="btn" onClick={() => setMore(false)}>Close</button></div>
-          <div className="sheet-links">{TABS.filter(([k]) => !PHONE.some(p => p[0] === k)).map(([k, l]) => <a key={k} className="btn" href={`#/${k}`}>{l}</a>)}</div>
+          <div className="sheet-links">{tabs.filter(([k]) => !PHONE.some(p => p[0] === k)).map(([k, l]) => <a key={k} className="btn" href={`#/${k}`}>{l}</a>)}</div>
           <p className="small muted" style={{ margin: '14px 0 6px' }}>Colour</p>{skins}
           {items.length > 0 && <><p className="small muted" style={{ margin: '14px 0 6px' }}>Latest activity</p>
             <div className="list small">{items.slice(0, 6).map(e => <div key={e.id}><span className={`t-${e.tone}`}>●</span><b>{e.title}</b><span className="muted">{ago(e.at)}</span></div>)}</div></>}

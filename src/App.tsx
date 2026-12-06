@@ -26,6 +26,7 @@ const AcceptQuote = pick(() => import('./pages/AcceptQuote'), 'AcceptQuote')
 const TagLabels = pick(() => import('./components/Qr'), 'TagLabels')
 const ClientPortal = pick(() => import('./pages/Portal'), 'ClientPortal')
 const Overview = pick(() => import('./pages/Overview'), 'Overview')
+const BdPage = pick(() => import('./pages/Bd'), 'BdPage')
 const WalkMode = pick(() => import('./components/Runs'), 'WalkMode')
 const Wait = () => <div className="center muted">Loading…</div>
 
@@ -101,6 +102,7 @@ export default function App() {
     case 'handover': body = <HandoverPage jobNo={decodeURIComponent(arg ?? '')} tagNo={rest[0] ? decodeURIComponent(rest[0]) : undefined} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'labels': body = <TagLabels jobNo={decodeURIComponent(arg ?? '')} />; break
     case 'walk': body = <WalkMode jobNo={decodeURIComponent(arg ?? '')} week={Number(rest[0] ?? 0)} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
+    case 'bd': body = <BdPage sub={arg} arg={rest[0]} role={profile.role} me={{ id: profile.id, name: profile.full_name ?? profile.email }} />; break
     case 'planner': body = <PlannerPage sub={arg} role={profile.role} />; break
     default: body = <Home />
   }
