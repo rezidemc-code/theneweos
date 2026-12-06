@@ -4,6 +4,7 @@ import { ago } from '../lib/format'
 import { wipeUser } from '../lib/local'
 import { ScanButton } from './Qr'
 import { NoticeBell } from './Loop'
+import { SearchButton } from './Search'
 
 const PHONE: [string, string, string][] = [['home', 'Home', '⌂'], ['tags', 'Tags', '◈'], ['hse', 'HSE', '✚']]
 const TABS = [['home', 'Home'], ['clients', 'Clients'], ['projects', 'Projects'], ['tags', 'Tags'], ['hse', 'HSE'], ['quotes', 'Quotes'], ['yard', 'Yard'], ['planner', 'Planner']]
@@ -41,6 +42,7 @@ export function TopNav({ page, theme, setTheme, profile }: { page: string; theme
           {TABS.map(([k, l]) => <a key={k} href={`#/${k}`} className={on(k) ? 'on' : ''} aria-current={on(k) ? 'page' : undefined}>{l}</a>)}
         </nav>
         <div className="spacer" />
+        <SearchButton />
         <span className="desk"><ScanButton /></span>
         <NoticeBell userId={profile.id} />
         <span className="desk">{livePill}</span>
