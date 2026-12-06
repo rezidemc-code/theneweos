@@ -4,12 +4,14 @@ import { useQuery } from '../lib/useQuery'
 import { money } from '../lib/format'
 import { go } from '../lib/route'
 import {
-  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_PROFIT, OVERHEAD_PCT, marginOnSell, type Doc, type Item, JOB_TYPES, key, type LabourCost, layeredRates, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
+  blankDoc, blankItem, CONTAINMENT, crewCalc, CREW_ROLES, DEFAULT_AGREEMENT, DEFAULT_PROFIT, OVERHEAD_PCT, marginOnSell, type Doc, type Item, JOB_TYPES, key, type LabourCost, jobBasis, layeredRates, type ListLine, priceItem, type Rates, sellFrom, SUNDRY_TYPES,
 } from '../lib/quoteCalc'
 import { ClientDocument } from '../components/ClientDocument'
 import { QuoteSend } from '../components/QuoteSend'
+import { EstTools } from '../components/EstTools'
 
 type Kind = 'quick' | 'estimate'
+const jobBasisNote = (jt: string) => ({ 'm2': 'qty × length × height', 'lin m': 'qty × length', 'm height': 'qty × height', 'lin m per level': 'qty × length × levels' } as Record<string, string>)[jobBasis(jt || 'Independent/Facade')]
 interface Me { id: string; name: string }
 interface Q {
   id?: string; quote_no?: string; kind: Kind; status: string; title: string; scope: string | null; client_id: string | null; client_division_id: string | null
@@ -100,7 +102,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const projects = useQuery<{ id: string; job_no: string; name: string; client_id: string; client_division_id: string | null; sites: { name: string; town: string } | null }[]>(
     () => supabase.from('projects').select('id,job_no,name,client_id,client_division_id,sites(name,town)').order('job_no'), [tick])
   const crew = useQuery<{ id: string; name: string; classification: string }[]>(() => supabase.from('crew').select('id,name,classification').eq('active', true).order('name'))
-  const cards = useQuery<{ id: string; client_id: string | null; project_id: string | null; is_standard: boolean; name: string }[]>(() => supabase.from('rate_cards').select('id,client_id,project_id,is_standard,name'))
+  const cards = useQuery<{ id: string; client_id: string | null; project_id: string | null; is_standard: boolean; name: string; agreement: string | null }[]>(() => supabase.from('rate_cards').select('id,client_id,project_id,is_standard,name,agreement'))
   const [phoneTick, setPhoneTick] = useState(0)
   const estimatorId = q.created_by ?? me.id
   const estimator = useQuery<{ email: string; phone: string | null }>(() => supabase.from('profiles').select('email,phone').eq('id', estimatorId).single(), [estimatorId, phoneTick])
@@ -126,14 +128,16 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
     if (p) setQ(x => (x.project_id ? x : { ...x, client_id: p.client_id, client_division_id: p.client_division_id, project_id: p.id, title: x.title || p.name }))
   }, [isNew, projectId, projects.data])
 
+  const agreement = q.rate_profile === 'Metro' && q.doc.agreement && !METRO_AGREEMENTS.includes(q.doc.agreement) ? DEFAULT_AGREEMENT : q.doc.agreement ?? DEFAULT_AGREEMENT
   const card = useMemo(() => {
     const all = cards.data ?? []
     return (q.project_id ? all.find(c => c.project_id === q.project_id) : undefined)
-      ?? all.find(c => !c.project_id && c.client_id && c.client_id === q.client_id) ?? all.find(c => c.is_standard)
-  }, [cards.data, q.client_id, q.project_id])
+      ?? all.find(c => !c.project_id && c.client_id && c.client_id === q.client_id)
+      ?? all.find(c => !c.is_standard && !c.client_id && !c.project_id && c.agreement === agreement) ?? all.find(c => c.is_standard)
+  }, [cards.data, q.client_id, q.project_id, agreement])
   const rates: Rates = useMemo(() => {
-    return layeredRates(cards.data ?? [], cardItems.data ?? [], q.client_id, q.project_id)
-  }, [cardItems.data, cards.data, q.client_id, q.project_id])
+    return layeredRates(cards.data ?? [], cardItems.data ?? [], q.client_id, q.project_id, agreement)
+  }, [cardItems.data, cards.data, q.client_id, q.project_id, agreement])
 
   const mine = isNew || q.created_by === me.id
   const locked = !(editor || (role === 'supervisor' && kind === 'quick' && mine && ['quoting', 'submitted'].includes(q.status)))
@@ -144,7 +148,6 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const setDoc = (p: Partial<Doc>) => { setQ(x => ({ ...x, doc: { ...x.doc, ...p } })); setDirty(true) }
   const setItem = (k: string, p: Partial<Item>) => setDoc({ items: q.doc.items.map(i => (i.key === k ? { ...i, ...p } : i)) })
 
-  const agreement = q.rate_profile === 'Metro' && q.doc.agreement && !METRO_AGREEMENTS.includes(q.doc.agreement) ? DEFAULT_AGREEMENT : q.doc.agreement ?? DEFAULT_AGREEMENT
   const margin = q.doc.profit ?? DEFAULT_PROFIT // profit % on cost
   const costs = labourCosts.data ?? []
   // Metro quotes are EA or EBA only (AV, 6 Dec 2026)
@@ -154,6 +157,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
   const priced = q.doc.items.map(i => priceItem(i, kind, rates, { profit: margin, crewCostHr: crewInfo.cost }))
   const sundriesCost = q.doc.sundries.reduce((a, s) => a + (s.amount ?? 0), 0)
   const sundriesTotal = kind === 'estimate' ? sellFrom(sundriesCost, margin) : sundriesCost
+  const uncosted = priced.reduce((a, p) => a + p.uncosted, 0)
   const costTotal = priced.reduce((a, p) => a + p.cost, 0) + (kind === 'estimate' ? sundriesCost : 0)
   const sum = (f: (p: typeof priced[number]) => number) => priced.reduce((a, p) => a + f(p), 0)
   const totals = {
@@ -306,12 +310,13 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
           </Section>
 
           {kind === 'estimate' && (
-            <Section title="ESTIMATE WORKFLOW">
-              <div className="grid g3">
+            <Section internal title="ESTIMATING TOOLS">
+              <div className="grid g3" style={{ marginBottom: 12 }}>
                 <div><div className="kpi num">{totals.area.toFixed(1)} m²</div><p className="muted small">SqM worksheet</p></div>
                 <div><div className="kpi num">{money(total)}</div><p className="muted small">Worksheet value</p></div>
                 <div><div className="kpi num">{money(totals.weekly)}/wk</div><p className="muted small">Weekly hire</p></div>
               </div>
+              <EstTools items={q.doc.items} priced={priced} locked={locked} setItem={setItem} addItem={it => setDoc({ items: [...q.doc.items, it] })} addSundry={s => setDoc({ sundries: [...q.doc.sundries, s] })} />
             </Section>
           )}
 
@@ -362,6 +367,7 @@ export function QuoteBuilder({ kind, quoteNo, projectId, role, me }: { kind: Kin
                   <div><div className="kpi num">{money(costTotal * margin / 100)}</div><p className="muted small">Profit, {margin}% on cost</p></div>
                   <div><div className="kpi num">{(marginOnSell(margin) * 100).toFixed(1)}%</div><p className="muted small">Margin on sell · cost × {(1 + OVERHEAD_PCT / 100 + margin / 100).toFixed(2)}</p></div>
                 </div>
+                {uncosted > 0 && <p className="small muted" style={{ marginTop: 8 }}>{money(uncosted)} of the total is priced at plugin sell rates with no cost on the rates card, so it sits outside cost, overhead and profit above.</p>}
                 <div style={{ marginTop: 10, maxWidth: 420 }}><MarginSlider value={margin} disabled={locked} onChange={v => setDoc({ profit: v })} /></div>
                 <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>Every line above is cost, plus the fixed 7% overhead, plus this profit, all on cost. Costs come from the rates card cost column and the agreement's labour cost. Office only, never on the client document.</p>
               </>}
@@ -494,8 +500,10 @@ function ItemCard({ n, it, kind, p, locked, editor, onChange, onRemove, onCopy }
                 <Num label="Length m" value={it.length} disabled={locked} onChange={v => onChange({ length: v })} />
                 <Num label="Height m" value={it.height} disabled={locked} onChange={v => onChange({ height: v })} />
                 <Num label="Width m" value={it.width} disabled={locked} onChange={v => onChange({ width: v })} />
+                {it.job_type === 'Loading Bay' && <Num label="Levels" value={it.levels ?? null} disabled={locked} onChange={v => onChange({ levels: v })} placeholder="1" />}
                 <Num label="Hire wks" value={it.hire_wks} disabled={locked} onChange={v => onChange({ hire_wks: v })} />
               </div>
+              {p.units > 0 && <p className="muted num" style={{ fontSize: 12, marginTop: 6 }}>Priced on {+p.units.toFixed(2)} {p.unit} ({jobBasisNote(it.job_type)}){it.job_type === 'Loading Bay' && (it.height ?? 0) > 4 ? `. Hire adds $2 per lin m per week for each 4 m band above the first 4 m` : ''}.</p>}
               <div className="qb-grid" style={{ marginTop: 10 }}>
                 <div><p className="small">Hire priced by</p><Seg label="Hire priced by" value={it.hire_by} options={['Area', 'Tonnage'] as const} disabled={locked} onChange={v => onChange({ hire_by: v })} /></div>
                 {it.hire_by === 'Tonnage' && <>

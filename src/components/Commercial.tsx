@@ -19,7 +19,7 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
   const none = () => Promise.resolve({ data: [], error: null })
   const quotes = useQuery<Quote[]>(() => ok ? supabase.from('quotes').select('id,quote_no,title,status,total,kind,revision,is_variation,doc').eq('project_id', project.id).order('created_at') : none(), [project.id, tick])
   const costs = useQuery<LabourCost[]>(() => ok ? supabase.from('labour_costs').select('agreement,agreement_name,classification,cost_hr,casual_cost_hr,period,flag') : none())
-  const cards = useQuery<{ id: string; client_id: string | null; project_id: string | null; is_standard: boolean }[]>(() => ok ? supabase.from('rate_cards').select('id,client_id,project_id,is_standard') : none())
+  const cards = useQuery<{ id: string; client_id: string | null; project_id: string | null; is_standard: boolean; agreement: string | null }[]>(() => ok ? supabase.from('rate_cards').select('id,client_id,project_id,is_standard,agreement') : none())
   const items = useQuery<{ card_id: string; code: string | null; rate: number | null; cost: number | null }[]>(() => ok ? supabase.from('rate_card_items').select('card_id,code,rate,cost') : none())
   const work = useQuery<{ kind: string; hours: number | null; value: number | null; priced: boolean }[]>(() => ok ? supabase.from('work_records').select('kind,hours,value,priced').eq('project_id', project.id) : none(), [project.id])
   const reqs = useQuery<Request[]>(() => ok ? supabase.from('material_requests').select('*, material_request_lines(*)').or(`project_id.eq.${project.id},to_project_id.eq.${project.id}`) : none(), [project.id])
@@ -29,7 +29,8 @@ export function Commercial({ project, role, onChanged }: { project: Proj; role: 
   const [busy, setBusy] = useState(false)
 
   const clientId = project.clients?.id ?? project.client_id ?? null
-  const rates = useMemo(() => layeredRates(cards.data ?? [], items.data ?? [], clientId, project.id), [cards.data, items.data, clientId, project.id])
+  const mainAgr: string = (quotes.data ?? []).find(q => q.id === project.main_quote_id)?.doc?.agreement ?? DEFAULT_AGREEMENT
+  const rates = useMemo(() => layeredRates(cards.data ?? [], items.data ?? [], clientId, project.id, mainAgr), [cards.data, items.data, clientId, project.id, mainAgr])
   const all = quotes.data ?? []
   const main = all.find(q => q.id === project.main_quote_id) ?? null
   const variations = all.filter(q => q.is_variation)

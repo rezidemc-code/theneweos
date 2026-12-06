@@ -13,6 +13,7 @@ export interface Item {
   // measured (estimate)
   length: number | null; height: number | null; width: number | null; hire_by: 'Area' | 'Tonnage'; tonnes: number | null; tonne_rate: number | null
   containment: string; cont_m2: number | null; ply_sheets: number | null; trucks_3t: number | null; trucks_10t: number | null; design_eng: boolean
+  levels?: number | null
   erect_mh: number | null; dismantle_mh: number | null; mh_rate: number | null; mh_mode: 'Greater of' | 'Add to m²' | 'Replace m²'
   adj_labour_m2: number | null; adj_3t: number | null; adj_10t: number | null; adj_ply: number | null; erect_share: number
 }
@@ -65,43 +66,87 @@ export function labourGroup(jobType: string) {
 export interface Priced {
   area: number; labour: number; install: number; dismantle: number; hire: number; design: number; transport: number; sundries: number
   ply: number; containment: number; other: number; total: number; weekly: number; mh: number; missing: string[]; cost: number
+  /** Sell priced straight from a rates card sell with no cost behind it (not in cost, overhead or profit). */
+  uncosted: number; units: number; unit: string
 }
+
+/** How each job type is measured, from the plugin catalogue (rates.json ea_2026_11). */
+export function jobBasis(jobType: string): 'm2' | 'lin m' | 'm height' | 'lin m per level' {
+  if (/stair/i.test(jobType)) return 'm height'
+  if (jobType === 'Loading Bay') return 'lin m per level'
+  if (/handrail/i.test(jobType) || jobType === 'Gantry') return 'lin m'
+  return 'm2'
+}
+/** Units for the labour and hire lines: m2 = qty x length x height, lin m = qty x length, m height = qty x height, loading bay = qty x length x levels. */
+export function jobUnits(it: Pick<Item, 'qty' | 'length' | 'height' | 'job_type'> & { levels?: number | null }) {
+  const qty = it.qty || 1, b = jobBasis(it.job_type || 'Independent/Facade')
+  if (b === 'm2') return qty * n(it.length) * (it.height ? it.height : 1)
+  if (b === 'm height') return qty * n(it.height)
+  if (b === 'lin m per level') return qty * n(it.length) * Math.max(1, n(it.levels) || 1)
+  return qty * n(it.length)
+}
+// Loading bay hire: each commenced 4 m band above the first 4 m adds $2 per lin m per week (rates.json loading_bay height_step_rule).
+const LB_STEP_M = 4, LB_STEP_RATE = 2
 
 export function priceItem(it: Item, kind: 'quick' | 'estimate', rates: Rates, est: { profit: number; crewCostHr: number | null } = { profit: DEFAULT_PROFIT, crewCostHr: null }): Priced {
   const missing: string[] = []
-  // Estimates read the COST column of the rates card; the margin is applied once at the end.
-  const r = (code: string, label: string) => { const v = rates[code]?.cost; if (v == null) missing.push(`${label} (cost)`); return n(v) }
+  const f = sellFrom(1, est.profit)
+  // A line with a cost sells at cost + 7% + profit. A line with only a sell rate (plugin sells, 6 Dec 2026) sells at that rate.
+  const look = (codes: string[], label: string) => {
+    for (const c of codes) { const x = rates[c]; if (x && (x.cost != null || x.rate != null)) return x.cost != null ? { cost: Number(x.cost), sell: null } : { cost: null, sell: Number(x.rate) } }
+    missing.push(label); return { cost: 0, sell: null }
+  }
+  let costSum = 0, uncosted = 0
+  // qty x unit price; an estimator's override is a cost
+  const part = (q: number, override: number | null | undefined, codes: string[], label: string) => {
+    if (!q) return 0
+    if (override != null) { costSum += q * override; return q * override * f }
+    const v = look(codes, label)
+    if (v.sell != null) { uncosted += q * v.sell; return q * v.sell }
+    costSum += q * n(v.cost); return q * n(v.cost) * f
+  }
   const other = it.other.reduce((a, o) => a + n(o.amount), 0)
   if (kind === 'quick') {
     const total = n(it.install) + n(it.total_hire) + n(it.dismantle) + n(it.design) + n(it.eng_cert) + n(it.transport) + n(it.sundries) + n(it.ply) + other
     const weekly = it.weekly_after ?? (it.hire_wks ? n(it.total_hire) / it.hire_wks : 0)
     return { area: 0, labour: n(it.install) + n(it.dismantle), install: n(it.install), dismantle: n(it.dismantle), hire: n(it.total_hire),
-      design: n(it.design) + n(it.eng_cert), transport: n(it.transport), sundries: n(it.sundries), ply: n(it.ply), containment: 0, other, total, weekly, mh: 0, missing, cost: 0 }
+      design: n(it.design) + n(it.eng_cert), transport: n(it.transport), sundries: n(it.sundries), ply: n(it.ply), containment: 0, other, total, weekly, mh: 0, missing, cost: 0, uncosted: 0, units: 0, unit: '' }
   }
-  const qty = it.qty || 1
-  const area = qty * n(it.length) * (it.height ? it.height : 1)
-  const group = labourGroup(it.job_type || 'Independent/Facade')
-  const m2Rate = it.adj_labour_m2 ?? (area ? r(`labour_m2:${group}`, `Labour rate, ${group}`) : 0)
-  const m2Labour = area * m2Rate
+  const jt = it.job_type || 'Independent/Facade'
+  const unit = jobBasis(jt)
+  const units = jobUnits(it)
+  const area = unit === 'm2' ? units : (it.qty || 1) * n(it.length) * (it.height ? it.height : 1)
+  const group = labourGroup(jt)
+  const before = { c: costSum, u: uncosted }
+  const unitLabour = part(units, it.adj_labour_m2, [`labour:${jt}`, `labour_m2:${group}`], `Labour rate, ${jt}`)
+  const unitLabourCost = costSum - before.c, unitLabourUnc = uncosted - before.u
+  costSum = before.c; uncosted = before.u
   const mh = n(it.erect_mh) + n(it.dismantle_mh)
   const mhRate = it.mh_rate ?? est.crewCostHr
   if (mh && mhRate == null) missing.push('Crew cost per hour (set the crew and agreement)')
-  const mhLabour = mh ? mh * n(mhRate) : 0
-  const labour = !mh ? m2Labour : it.mh_mode === 'Replace m²' ? mhLabour : it.mh_mode === 'Add to m²' ? m2Labour + mhLabour : Math.max(m2Labour, mhLabour)
+  const mhCost = mh ? mh * n(mhRate) : 0, mhSell = mhCost * f
+  const useMh = !mh ? 'unit' : it.mh_mode === 'Replace m²' ? 'mh' : it.mh_mode === 'Add to m²' ? 'both' : (mhSell > unitLabour ? 'mh' : 'unit')
+  const labour = useMh === 'mh' ? mhSell : useMh === 'both' ? unitLabour + mhSell : unitLabour
+  if (useMh !== 'mh') { costSum += unitLabourCost; uncosted += unitLabourUnc }
+  if (useMh !== 'unit') costSum += mhCost
   const erectShare = mh ? n(it.erect_mh) / mh : n(it.erect_share) / 100
   const wks = n(it.hire_wks)
-  const hire = !wks ? 0 : it.hire_by === 'Tonnage'
-    ? n(it.tonnes) * (it.tonne_rate ?? r('hire_tonnewk', 'Hire by tonnage')) * wks
-    : area * r('hire_m2wk', 'Hire by area') * wks
-  const containment = it.containment !== 'None' && it.cont_m2 ? it.cont_m2 * r(`cont:${it.containment}`, `Containment, ${it.containment}`) : 0
-  const ply = it.ply_sheets ? it.ply_sheets * (it.adj_ply ?? r('ply_sheet', 'Ply')) : 0
-  const transport = (it.trucks_3t ? it.trucks_3t * (it.adj_3t ?? r('truck_3t', '3t truck')) : 0) + (it.trucks_10t ? it.trucks_10t * (it.adj_10t ?? r('truck_10t', '10t truck')) : 0)
-  const design = it.design_eng ? (it.design ?? r('design', 'Design')) + (it.eng_cert ?? r('eng_cert', 'Engineering certificate')) : 0
-  const cost = labour + hire + containment + ply + transport + design + other
-  const f = sellFrom(1, est.profit)
-  const L = labour * f, H = hire * f
-  return { area, labour: L, install: L * erectShare, dismantle: L * (1 - erectShare), hire: H, design: design * f, transport: transport * f, sundries: (containment + ply) * f,
-    ply: ply * f, containment: containment * f, other: other * f, total: cost * f, weekly: wks ? H / wks : 0, mh, missing: [...new Set(missing)], cost }
+  let hire = 0
+  if (wks) {
+    if (it.hire_by === 'Tonnage') hire = part(n(it.tonnes) * wks, it.tonne_rate, ['hire_tonnewk'], 'Hire by tonnage')
+    else {
+      hire = unit === 'm2' && !rates[`hire:${jt}`] ? part(units * wks, null, ['hire_m2wk'], 'Hire by area') : part(units * wks, null, [`hire:${jt}`], `Hire rate, ${jt}`)
+      if (jt === 'Loading Bay' && n(it.height) > LB_STEP_M) { const extra = units * wks * (Math.ceil(n(it.height) / LB_STEP_M) - 1) * LB_STEP_RATE; uncosted += extra; hire += extra }
+    }
+  }
+  const containment = it.containment !== 'None' && it.cont_m2 ? part(it.cont_m2, null, [`cont:${it.containment}`], `Containment, ${it.containment}`) : 0
+  const ply = part(n(it.ply_sheets), it.adj_ply, ['ply_sheet'], 'Ply')
+  const transport = part(n(it.trucks_3t), it.adj_3t, ['truck_3t'], '3t truck') + part(n(it.trucks_10t), it.adj_10t, ['truck_10t'], '10t truck')
+  const design = it.design_eng ? part(1, it.design, ['design'], 'Design') + part(1, it.eng_cert, ['eng_cert'], 'Engineering certificate') : 0
+  costSum += other
+  const total = labour + hire + containment + ply + transport + design + other * f
+  return { area, labour, install: labour * erectShare, dismantle: labour * (1 - erectShare), hire, design, transport, sundries: containment + ply,
+    ply, containment, other: other * f, total, weekly: wks ? hire / wks : 0, mh, missing: [...new Set(missing)], cost: costSum, uncosted, units, unit }
 }
 
 export function crewCalc(crew: Record<string, number>, costs: LabourCost[], agreement: string, profitPct: number) {
@@ -117,13 +162,18 @@ export function crewCalc(crew: Record<string, number>, costs: LabourCost[], agre
   return { rows, people, sell, cost, margin: sell && cost != null ? (sell - cost) / sell : null, markup: sell && cost ? sell / cost : null, unset }
 }
 
-// Rates for a quote, layered (AV, 6 Dec 2026): standard card, then client card, then project card. A blank on a closer card falls back.
-export function layeredRates(cards: { id: string; client_id: string | null; project_id: string | null; is_standard: boolean }[], items: { card_id: string; code: string | null; rate: number | null; cost: number | null }[], clientId: string | null, projectId: string | null): Rates {
-  const layers = [cards.find(c => c.is_standard), cards.find(c => !c.project_id && c.client_id && c.client_id === clientId), projectId ? cards.find(c => c.project_id === projectId) : undefined]
+// Rates for a quote, layered (AV, 6 Dec 2026): standard card (Metro EA), then the agreement card (e.g. Metro EBA), then client card, then project card.
+// A blank on a closer card falls back.
+type CardRow = { id: string; client_id: string | null; project_id: string | null; is_standard: boolean; agreement?: string | null }
+export function layeredRates(cards: CardRow[], items: { card_id: string; code: string | null; rate: number | null; cost: number | null }[], clientId: string | null, projectId: string | null, agreement?: string | null): Rates {
+  const std = cards.find(c => c.is_standard)
+  const agr = agreement && std?.agreement !== agreement ? cards.find(c => !c.is_standard && !c.client_id && !c.project_id && c.agreement === agreement) : undefined
+  const layers = [std, agr, cards.find(c => !c.project_id && c.client_id && c.client_id === clientId), projectId ? cards.find(c => c.project_id === projectId) : undefined]
   const out: Rates = {}
   for (const c of layers) if (c) for (const i of items) if (i.card_id === c.id && i.code) {
     const prev = out[i.code] ?? { rate: null, cost: null }
-    out[i.code] = { rate: i.rate == null ? prev.rate : Number(i.rate), cost: i.cost == null ? prev.cost : Number(i.cost) }
+    // A closer card with only a sell replaces the cost too, so its sell is used as is
+    out[i.code] = i.cost == null && i.rate != null ? { rate: Number(i.rate), cost: null } : { rate: i.rate == null ? prev.rate : Number(i.rate), cost: i.cost == null ? prev.cost : Number(i.cost) }
   }
   return out
 }

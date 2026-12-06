@@ -190,10 +190,11 @@ function RatesCard({ editor }: { editor: boolean }) {
                 <td><select className="field" style={{ minHeight: 40 }} defaultValue={i.category} onChange={e => update(i.id, { category: e.target.value })} aria-label="Category">{CATS.map(c => <option key={c}>{c}</option>)}</select></td>
                 <td><input className="field" style={{ minHeight: 40 }} defaultValue={i.description} onBlur={e => e.target.value !== i.description && update(i.id, { description: e.target.value })} aria-label="Item" /></td>
                 <td><input className="field" style={{ minHeight: 40, width: 90 }} defaultValue={i.unit} onBlur={e => e.target.value !== i.unit && update(i.id, { unit: e.target.value })} aria-label="Unit" /></td>
-                <td style={{ textAlign: 'right' }}>{i.cost != null
-                  ? <span className="num" title="Worked out from cost">{i.rate == null ? '-' : money(i.rate)}{i.rate !== rateOf(Number(i.cost)) && <span className="small t-warn"> ! {money(rateOf(Number(i.cost)))} at {cardProfit}%</span>}</span>
-                  : <input key={`r${i.id}${i.rate}`} className="field num" style={{ minHeight: 40, width: 120, textAlign: 'right', borderColor: 'var(--warn)' }} type="number" min={0} step="any" placeholder="Not set" defaultValue={i.rate ?? ''}
-                  onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.rate) update(i.id, { rate: v }) }} aria-label={`Rate for ${i.description}, no cost so typed by hand`} />}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <input key={`r${i.id}${i.rate}`} className="field num" style={{ minHeight: 40, width: 120, textAlign: 'right', borderColor: i.rate == null ? 'var(--warn)' : undefined }} type="number" min={0} step="any" placeholder="Not set" defaultValue={i.rate ?? ''}
+                    onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.rate) update(i.id, { rate: v }) }} aria-label={`Charge-out rate for ${i.description}`} />
+                  {i.cost != null && i.rate !== rateOf(Number(i.cost)) && <div className="small t-warn">! Estimates use cost: {money(rateOf(Number(i.cost)))} at {cardProfit}% <button className="btn" style={{ minHeight: 48 }} onClick={() => update(i.id, { rate: rateOf(Number(i.cost)) })}>Use</button></div>}
+                  {i.cost == null && i.rate != null && <div className="small muted">No cost: estimates use this sell</div>}</td>
                 <td style={{ textAlign: 'right' }}><input key={`c${i.id}${i.cost}`} className="field num" style={{ minHeight: 40, width: 110, textAlign: 'right' }} type="number" min={0} step="any" placeholder="-" defaultValue={i.cost ?? ''}
                   onBlur={e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== i.cost) update(i.id, v == null ? { cost: null } : { cost: v, rate: rateOf(v) }) }} aria-label={`Internal cost for ${i.description}`} /></td>
                 <td><button className="btn" style={{ minHeight: 40 }} onClick={() => removeItem(i.id)} aria-label={`Remove ${i.description}`}>✕</button></td>
