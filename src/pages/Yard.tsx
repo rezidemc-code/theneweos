@@ -248,9 +248,11 @@ function RequestPage({ refNo, role, me }: { refNo: string; role: Role | null; me
 
   const event = (title: string, tone = 'info') => supabase.from('events').insert({ project_id: r.project_id, kind: 'yard', tone, title: `${r.ref} ${title}`, detail: `by ${me.name}` })
   const saveQty = async () => {
+    // every line gets its count, so a line picked or returned in full is recorded too
     for (const l of lines) {
-      if (edit[l.id!] == null) continue
-      const e = await supabase.from('material_request_lines').update({ [field]: edit[l.id!] }).eq('id', l.id!)
+      const n = val(l)
+      if (l[field] === n) continue
+      const e = await supabase.from('material_request_lines').update({ [field]: n }).eq('id', l.id!)
       if (e.error) return e.error.message
     }
     setEdit({}); return null
@@ -416,7 +418,7 @@ function Dockets({ refNo }: { refNo: string }) {
         const off = ld.lines.filter(x => !sMap.get(x.code)?.ticket_cell)
         return <section key={ld.load_no} className="cd docket" style={{ marginBottom: 24, padding: 32, fontSize: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '3px solid #339037', paddingBottom: 10 }}>
-            <img src="/img/logo-green-black.svg" alt="Éire Total Access" style={{ height: 64, width: 'auto', aspectRatio: '1000 / 759' }} />
+            <img src="/img/logo-green-black.svg" alt="Éire Total Access" style={{ width: 150, height: 'auto', aspectRatio: '1000 / 759' }} />
             <div style={{ textAlign: 'right' }}><h2 style={{ color: '#10201a' }}>Dispatch docket</h2><p style={{ fontSize: 18, fontWeight: 800 }}>Load {ld.load_no} of {loads.length}</p></div>
           </div>
           <table className="cd-table" style={{ marginTop: 10 }}><tbody>
